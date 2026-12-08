@@ -7200,14 +7200,11 @@ document.getElementById('btnImgZoomFit').addEventListener('click', () => {
   renderLeftImageCanvasAndOverlay();
 });
 
-// Left viewport pointer interactions (control points, edges, ruler, perspective, pan)
-let imgPanDragging = false;
-let imgPanStart = [0, 0];
-let imgPanOrig = [0, 0];
+// Left viewport pointer interactions (drag ANYWHERE over shape interior or background to pan; quick click selects!)
+let imgPanState = null; // { startX, startY, origPan, moved, clickedShapeId, forcePan }
 
 els.imageOverlaySvg.addEventListener('dblclick', (e) => {
   if (!state.workingCanvas) return;
-  // Double-click vertex -> delete control point
   const vHandle = e.target.closest('[data-vertex-shape]');
   if (vHandle) {
     const sid = vHandle.getAttribute('data-vertex-shape');
@@ -7216,7 +7213,6 @@ els.imageOverlaySvg.addEventListener('dblclick', (e) => {
     if (shape) deleteControlPoint(shape, vIdx);
     return;
   }
-  // Double-click edge -> add control point right there
   const edgeEl = e.target.closest('[data-edge-shape]');
   if (edgeEl) {
     const rect = els.imageStageWrapper.getBoundingClientRect();
@@ -7234,11 +7230,16 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
 
-  // Pan ALWAYS works with Right-click (button 2), Middle-click (button 1), Space+drag, or MOVER toggle!
+  // Immediate pan with Right-click (2), Middle-click (1), Space+drag, or MOVER toggle
   if (e.button === 1 || e.button === 2 || state.imgPanMode || state.spacePanHeld) {
-    imgPanDragging = true;
-    imgPanStart = [e.clientX, e.clientY];
-    imgPanOrig = [...state.imgPan];
+    imgPanState = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origPan: [...state.imgPan],
+      moved: true,
+      clickedShapeId: null,
+      forcePan: true
+    };
     els.imageOverlaySvg.setPointerCapture(e.pointerId);
     return;
   }
@@ -7290,17 +7291,13 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Control point vertex handle (delete in delPoint mode, OR select & drag in select mode)
+  // Control point vertex handle (select + drag vertex; quick click opens angle popover)
   const vHandle = e.target.closest('[data-vertex-shape]');
   if (vHandle) {
     const sid = vHandle.getAttribute('data-vertex-shape');
     const vIdx = parseInt(vHandle.getAttribute('data-vertex-idx'), 10);
     const shape = state.shapes.find((s) => s.id === sid);
     if (shape) {
-      if (state.activeTool === 'delPoint') {
-        deleteControlPoint(shape, vIdx);
-        return;
-      }
       state.selectedShapeId = sid;
       state.selectedVertexIdx = vIdx;
       pushUndoSnapshot();
@@ -7311,7 +7308,7 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
     }
   }
 
-  // Click on edge in addPoint mode -> insert control point right there!
+  // Click on edge in addPoint mode -> insert control point right there
   if (state.activeTool === 'addPoint') {
     const edgeEl = e.target.closest('[data-edge-shape]');
     if (edgeEl) {
@@ -7360,25 +7357,16 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Click on shape interior -> select shape
+  // Shape interior OR empty background: drag (>=5px) pans smoothly even when shape fills the whole zoomed screen; quick click selects!
   const shapeEl = e.target.closest('[data-img-shape-id]');
-  if (shapeEl) {
-    const sid = shapeEl.getAttribute('data-img-shape-id');
-    const shape = state.shapes.find((s) => s.id === sid);
-    if (shape) {
-      state.selectedShapeId = shape.id;
-      state.selectedVertexIdx = null;
-      if (shape.circlePx) selectEdgeCalibrationForShape(shape, 0, true);
-      updateAllViews();
-    }
-    return;
-  }
-
-  // Otherwise pan left image viewport
-  state.selectedVertexIdx = null;
-  imgPanDragging = true;
-  imgPanStart = [e.clientX, e.clientY];
-  imgPanOrig = [...state.imgPan];
+  imgPanState = {
+    startX: e.clientX,
+    startY: e.clientY,
+    origPan: [...state.imgPan],
+    moved: false,
+    clickedShapeId: shapeEl ? shapeEl.getAttribute('data-img-shape-id') : null,
+    forcePan: false
+  };
   els.imageOverlaySvg.setPointerCapture(e.pointerId);
 });
 
@@ -7425,9 +7413,16 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (imgPanDragging) {
-    state.imgPan = [imgPanOrig[0] + (e.clientX - imgPanStart[0]), imgPanOrig[1] + (e.clientY - imgPanStart[1])];
-    renderLeftImageCanvasAndOverlay();
+  if (imgPanState) {
+    const dx = e.clientX - imgPanState.startX;
+    const dy = e.clientY - imgPanState.startY;
+    if (!imgPanState.moved && Math.hypot(dx, dy) >= 5) {
+      imgPanState.moved = true;
+    }
+    if (imgPanState.moved) {
+      state.imgPan = [imgPanState.origPan[0] + dx, imgPanState.origPan[1] + dy];
+      renderLeftImageCanvasAndOverlay();
+    }
   }
 });
 
@@ -7436,7 +7431,6 @@ els.imageOverlaySvg.addEventListener('pointerup', () => {
     const dv = state.draggingVertex;
     state.draggingVertex = null;
     if (!dv.moved) {
-      // Discard no-op undo snapshot & open exact corner angle popover!
       if (state.undoStack.length > 0) state.undoStack.pop();
       const shape = state.shapes.find((s) => s.id === dv.shapeId);
       if (shape && !shape.circlePx && state.activeTool === 'select') {
@@ -7444,8 +7438,25 @@ els.imageOverlaySvg.addEventListener('pointerup', () => {
       }
     }
   }
+  if (imgPanState) {
+    const ps = imgPanState;
+    imgPanState = null;
+    if (!ps.moved && !ps.forcePan) {
+      if (ps.clickedShapeId) {
+        const shape = state.shapes.find((s) => s.id === ps.clickedShapeId);
+        if (shape) {
+          state.selectedShapeId = shape.id;
+          state.selectedVertexIdx = null;
+          if (shape.circlePx) selectEdgeCalibrationForShape(shape, 0, true);
+          updateAllViews();
+        }
+      } else {
+        state.selectedVertexIdx = null;
+        renderLeftImageCanvasAndOverlay();
+      }
+    }
+  }
   state.draggingPerspIdx = -1;
-  imgPanDragging = false;
 });
 
 els.imageStageWrapper.addEventListener(
@@ -7453,8 +7464,14 @@ els.imageStageWrapper.addEventListener(
   (e) => {
     if (!state.workingCanvas) return;
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-    state.imgZoom = Math.max(0.35, Math.min(6, state.imgZoom * factor));
+    const rect = els.imageStageWrapper.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const before = screenToImg(mx, my);
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    state.imgZoom = Math.max(0.35, Math.min(8, state.imgZoom * factor));
+    const afterScreen = imgToScreen(before[0], before[1]);
+    state.imgPan = [state.imgPan[0] + (mx - afterScreen[0]), state.imgPan[1] + (my - afterScreen[1])];
     renderLeftImageCanvasAndOverlay();
   },
   { passive: false }
@@ -7506,40 +7523,49 @@ document.getElementById('btnDxfZoomFit').addEventListener('click', () => {
   renderRightDxfViewport();
 });
 
-let dxfPanDragging = false;
-let dxfPanStart = [0, 0];
-let dxfPanOrig = [0, 0];
+// Right DXF viewport: drag ANYWHERE (even over a shape filling the screen) pans smoothly; quick click (<5px) selects!
+let dxfPanState = null; // { startX, startY, origPan, moved, clickedShapeId, forcePan }
 
 els.dxfViewerSvg.addEventListener('pointerdown', (e) => {
-  const isPanGesture = e.button === 1 || e.button === 2 || state.dxfPanMode || state.spacePanHeld;
-  if (!isPanGesture) {
-    const hit = e.target.closest('[data-shape-id]');
-    if (hit) {
-      state.selectedShapeId = hit.getAttribute('data-shape-id');
-      state.selectedVertexIdx = null;
-      updateAllViews();
-      return;
-    }
-  }
-  dxfPanDragging = true;
-  dxfPanStart = [e.clientX, e.clientY];
-  dxfPanOrig = [...state.dxfPan];
+  const isForcePan = e.button === 1 || e.button === 2 || state.dxfPanMode || state.spacePanHeld;
+  const hit = !isForcePan ? e.target.closest('[data-shape-id]') : null;
+  dxfPanState = {
+    startX: e.clientX,
+    startY: e.clientY,
+    origPan: [...state.dxfPan],
+    moved: isForcePan,
+    clickedShapeId: hit ? hit.getAttribute('data-shape-id') : null,
+    forcePan: isForcePan
+  };
   els.dxfViewerSvg.setPointerCapture(e.pointerId);
 });
 
 els.dxfViewerSvg.addEventListener('pointermove', (e) => {
-  if (!dxfPanDragging) return;
+  if (!dxfPanState) return;
+  const dxPx = e.clientX - dxfPanState.startX;
+  const dyPx = e.clientY - dxfPanState.startY;
+  if (!dxfPanState.moved && Math.hypot(dxPx, dyPx) >= 5) {
+    dxfPanState.moved = true;
+  }
+  if (!dxfPanState.moved) return;
   const vb = els.dxfViewerSvg.viewBox.baseVal;
   const rect = els.dxfViewerSvg.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
-  const dxWorld = ((e.clientX - dxfPanStart[0]) / rect.width) * vb.width;
-  const dyWorld = ((e.clientY - dxfPanStart[1]) / rect.height) * vb.height;
-  state.dxfPan = [dxfPanOrig[0] - dxWorld, dxfPanOrig[1] - dyWorld];
+  const dxWorld = (dxPx / rect.width) * vb.width;
+  const dyWorld = (dyPx / rect.height) * vb.height;
+  state.dxfPan = [dxfPanState.origPan[0] - dxWorld, dxfPanState.origPan[1] - dyWorld];
   renderRightDxfViewport();
 });
 
 els.dxfViewerSvg.addEventListener('pointerup', () => {
-  dxfPanDragging = false;
+  if (!dxfPanState) return;
+  const ps = dxfPanState;
+  dxfPanState = null;
+  if (!ps.moved && !ps.forcePan && ps.clickedShapeId) {
+    state.selectedShapeId = ps.clickedShapeId;
+    state.selectedVertexIdx = null;
+    updateAllViews();
+  }
 });
 
 els.dxfStageWrapper.addEventListener(
