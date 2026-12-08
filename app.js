@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=4';
+} from './vision.js?v=5';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=4';
+} from './dxf.js?v=5';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -363,8 +363,9 @@ const state = {
   // Active tool on left viewport: 'select' | 'ruler' | 'perspective' | 'addPoint' | 'delPoint'
   activeTool: 'select',
 
-  // Shapes, selection & control-point editing
+  // Shapes, selection, deleted-shape memory & control-point editing
   shapes: [],
+  deletedRegions: [], // Keeps deleted objects deleted even when sliders/settings change!
   selectedShapeId: null,
   selectedVertexIdx: null,
   draggingVertex: null, // { shapeId, vertexIdx, moved }
@@ -525,11 +526,105 @@ function applyI18n() {
 }
 
 // ============================================================================
-// 4. UNDO SNAPSHOTS (FOR SAFE DELETE & CONTROL POINT EDITING)
+// 4. PERSISTENT PRO / DEVELOPER SETTINGS (localStorage) & UNDO SNAPSHOTS
 // ============================================================================
+const SETTINGS_STORAGE_KEY = 'drawx_settings_v1';
+
+function savePersistedSettings() {
+  try {
+    const payload = {
+      lang: state.lang,
+      detectionMode: state.detectionMode,
+      sensitivity: state.sensitivity,
+      closing: state.closing,
+      minCurveAngleDeg: state.minCurveAngleDeg,
+      minAreaPct: state.minAreaPct,
+      rectify90: state.rectify90,
+      autoCircle: state.autoCircle,
+      autoLevel: state.autoLevel,
+      invert: state.invert,
+      unit: state.unit,
+      dxfEntityType: state.dxfEntityType,
+      dxfOriginMode: state.dxfOriginMode,
+      dxfIncludeLabels: state.dxfIncludeLabels,
+      dxfIncludeBoard: state.dxfIncludeBoard,
+      dxfLayerExt: state.dxfLayerExt,
+      dxfLayerHoles: state.dxfLayerHoles,
+      dxfLayerDims: state.dxfLayerDims,
+      dxfLayerBoard: state.dxfLayerBoard,
+      dxfShowGrid: state.dxfShowGrid,
+      advancedOpen: state.advancedOpen
+    };
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function loadPersistedSettings() {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+
+    if (['es', 'en', 'nl'].includes(saved.lang)) state.lang = saved.lang;
+    if (['sketch', 'solid'].includes(saved.detectionMode)) state.detectionMode = saved.detectionMode;
+    if (typeof saved.sensitivity === 'number') state.sensitivity = saved.sensitivity;
+    if (typeof saved.closing === 'number') state.closing = saved.closing;
+    if (typeof saved.minCurveAngleDeg === 'number') state.minCurveAngleDeg = saved.minCurveAngleDeg;
+    if (typeof saved.minAreaPct === 'number') state.minAreaPct = saved.minAreaPct;
+    if (typeof saved.rectify90 === 'boolean') state.rectify90 = saved.rectify90;
+    if (typeof saved.autoCircle === 'boolean') state.autoCircle = saved.autoCircle;
+    if (typeof saved.autoLevel === 'boolean') state.autoLevel = saved.autoLevel;
+    if (typeof saved.invert === 'boolean') state.invert = saved.invert;
+    if (['mm', 'cm', 'm'].includes(saved.unit)) state.unit = saved.unit;
+    if (['POLYLINE', 'LINE'].includes(saved.dxfEntityType)) state.dxfEntityType = saved.dxfEntityType;
+    if (['bottomLeft', 'center'].includes(saved.dxfOriginMode)) state.dxfOriginMode = saved.dxfOriginMode;
+    if (typeof saved.dxfIncludeLabels === 'boolean') state.dxfIncludeLabels = saved.dxfIncludeLabels;
+    if (typeof saved.dxfIncludeBoard === 'boolean') state.dxfIncludeBoard = saved.dxfIncludeBoard;
+    if (typeof saved.dxfLayerExt === 'boolean') state.dxfLayerExt = saved.dxfLayerExt;
+    if (typeof saved.dxfLayerHoles === 'boolean') state.dxfLayerHoles = saved.dxfLayerHoles;
+    if (typeof saved.dxfLayerDims === 'boolean') state.dxfLayerDims = saved.dxfLayerDims;
+    if (typeof saved.dxfLayerBoard === 'boolean') state.dxfLayerBoard = saved.dxfLayerBoard;
+    if (typeof saved.dxfShowGrid === 'boolean') state.dxfShowGrid = saved.dxfShowGrid;
+    if (typeof saved.advancedOpen === 'boolean') state.advancedOpen = saved.advancedOpen;
+
+    // Sync UI controls with restored settings
+    document.querySelectorAll('.lang-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-lang') === state.lang);
+    });
+    els.sliderSensitivity.value = String(state.sensitivity);
+    els.valSensitivity.textContent = String(state.sensitivity);
+    els.sliderClosing.value = String(state.closing);
+    els.valClosing.textContent = `${state.closing} px`;
+    els.sliderMinAngle.value = String(state.minCurveAngleDeg);
+    els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
+    els.sliderMinArea.value = String(state.minAreaPct);
+    els.valMinArea.textContent = `${state.minAreaPct.toFixed(2)}%`;
+    els.chkAutoLevel.checked = state.autoLevel;
+    els.chkInvert.checked = state.invert;
+    els.selectUnit.value = state.unit;
+    els.qmUnitLabel.textContent = state.unit;
+    document.getElementById('selectDxfEntityType').value = state.dxfEntityType;
+    document.getElementById('selectDxfOrigin').value = state.dxfOriginMode;
+    document.getElementById('chkDxfIncludeLabels').checked = state.dxfIncludeLabels;
+    document.getElementById('chkDxfIncludeBoard').checked = state.dxfIncludeBoard;
+    document.getElementById('btnDxfLayerExt').classList.toggle('active', state.dxfLayerExt);
+    document.getElementById('btnDxfLayerHoles').classList.toggle('active', state.dxfLayerHoles);
+    document.getElementById('btnDxfLayerDims').classList.toggle('active', state.dxfLayerDims);
+    document.getElementById('btnDxfLayerBoard').classList.toggle('active', state.dxfLayerBoard);
+    document.getElementById('btnDxfToggleGrid').classList.toggle('active', state.dxfShowGrid);
+    setAdvancedOpen(state.advancedOpen, false);
+  } catch {
+    // Ignore malformed storage
+  }
+}
+
 function pushUndoSnapshot() {
   const snap = JSON.stringify({
     shapes: state.shapes,
+    deletedRegions: state.deletedRegions,
     selectedShapeId: state.selectedShapeId,
     calibrated: state.calibrated,
     mmPerPx: state.mmPerPx
@@ -542,6 +637,7 @@ function undoLastEdit() {
   if (state.undoStack.length === 0) return;
   const snap = JSON.parse(state.undoStack.pop());
   state.shapes = snap.shapes;
+  state.deletedRegions = snap.deletedRegions || [];
   state.selectedShapeId = snap.selectedShapeId;
   state.selectedVertexIdx = null;
   state.calibrated = snap.calibrated;
@@ -569,6 +665,7 @@ function loadCanvasAsSource(canvas, name = 'dibujo.png', autoCalibDemo = null) {
   state.mmPerPx = 1;
   state.rulerDraftP1 = null;
   state.perspCorners = null;
+  state.deletedRegions = [];
   state.undoStack = [];
   els.emptyStagePrompt.hidden = true;
   els.perspectiveBar.hidden = true;
@@ -581,9 +678,8 @@ function loadCanvasAsSource(canvas, name = 'dibujo.png', autoCalibDemo = null) {
     state.selectedShapeId = primary.id;
     selectEdgeCalibrationForShape(primary, 0, false);
     if (state.calibRef && state.calibRef.pxLen > 0) {
-      els.inputRealMeasure.value = String(autoCalibDemo.mm);
-      state.unit = 'mm';
-      els.selectUnit.value = 'mm';
+      const displayVal = autoCalibDemo.mm / unitToMmFactor(state.unit);
+      els.inputRealMeasure.value = String(Number(displayVal.toFixed(2)));
       state.mmPerPx = autoCalibDemo.mm / state.calibRef.pxLen;
       state.calibrated = true;
       ensureLockedAxes(primary);
@@ -631,7 +727,6 @@ function loadSample(sampleId) {
     lshape: { name: 'boceto-pieza-L-taladros.png', mm: 400 }
   };
   const cfg = demoDefaults[sampleId] || demoDefaults.squareHole;
-  state.detectionMode = 'sketch';
   syncToolModeUI();
   loadCanvasAsSource(canvas, cfg.name, cfg);
 }
@@ -658,18 +753,32 @@ function runDetection() {
   state.maskCanvas = res.maskCanvas;
   state.selectedVertexIdx = null;
 
-  if (state.shapes.length > 0) {
-    const stillExists = state.shapes.some((s) => s.id === state.selectedShapeId);
+  // Keep previously deleted objects deleted even after tweaking sliders/toggles!
+  if (state.deletedRegions.length > 0) {
+    for (const s of state.shapes) {
+      const diag = Math.hypot(s.obbWPx || 0, s.obbHPx || 0);
+      const matchedDeleted = state.deletedRegions.some((reg) => {
+        const dist = Math.hypot(s.centroidPx[0] - reg.centroidPx[0], s.centroidPx[1] - reg.centroidPx[1]);
+        const maxDist = Math.max(26, Math.max(diag, reg.diagPx) * 0.35);
+        const areaRatio = s.areaPx / Math.max(1, reg.areaPx);
+        return dist <= maxDist && areaRatio >= 0.2 && areaRatio <= 5.0;
+      });
+      if (matchedDeleted) s.excluded = true;
+    }
+  }
+
+  const activeShapes = state.shapes.filter((s) => !s.excluded);
+  if (activeShapes.length > 0) {
+    const stillExists = activeShapes.some((s) => s.id === state.selectedShapeId);
     if (!stillExists) {
-      state.selectedShapeId = state.shapes[0].id;
+      state.selectedShapeId = activeShapes[0].id;
     }
     if (prevRef && prevRef.type === 'ruler') {
       state.calibRef = prevRef;
     } else if (!state.calibrated) {
-      selectEdgeCalibrationForShape(state.shapes[0], 0, false);
+      selectEdgeCalibrationForShape(activeShapes[0], 0, false);
     } else {
-      // Re-bind calibRef cleanly to the selected shape after re-detection
-      const sel = state.shapes.find((s) => s.id === state.selectedShapeId) || state.shapes[0];
+      const sel = activeShapes.find((s) => s.id === state.selectedShapeId) || activeShapes[0];
       selectEdgeCalibrationForShape(sel, 0, false);
     }
   } else {
@@ -1045,6 +1154,11 @@ function deleteSelectedShape() {
   if (!shape) return;
   pushUndoSnapshot();
   shape.excluded = true;
+  state.deletedRegions.push({
+    centroidPx: [...shape.centroidPx],
+    areaPx: shape.areaPx,
+    diagPx: Math.hypot(shape.obbWPx || 0, shape.obbHPx || 0)
+  });
   state.selectedVertexIdx = null;
   if (state.calibRef && state.calibRef.shapeId === shape.id) {
     state.calibRef = null;
@@ -1351,15 +1465,16 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles on selected polygon (click to select + press Delete, or drag to move!)
+        // Control point handles on selected polygon (subtle on smooth dense curves, crisp on polygons)
         if (isSel && state.activeTool !== 'ruler') {
+          const denseCurve = scrPts.length > 14;
           scrPts.forEach(([vx, vy], vIdx) => {
             const isVSel = state.selectedVertexIdx === vIdx;
-            const r = isVSel ? 7 : 5;
+            const r = isVSel ? 6.5 : denseCurve ? 3.2 : 5;
             const fillV = isVSel ? '#C83228' : '#FFFFFF';
             html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="#141414" stroke-width="2" />`;
+              fill="${fillV}" stroke="#141414" stroke-width="${denseCurve && !isVSel ? '1.3' : '2'}" />`;
           });
         }
       }
@@ -1668,13 +1783,14 @@ function syncToolModeUI() {
   }
 }
 
-function setAdvancedOpen(open) {
+function setAdvancedOpen(open, persist = true) {
   state.advancedOpen = open;
   els.advancedPanel.hidden = !open;
   els.imgLayerToggles.hidden = !open;
   els.dxfLayerToggles.hidden = !open;
   els.btnToggleAdvanced.classList.toggle('active-toggle', open);
   els.btnSidebarToggleAdvanced.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (persist) savePersistedSettings();
 }
 
 els.btnToggleAdvanced.addEventListener('click', () => setAdvancedOpen(!state.advancedOpen));
@@ -1857,23 +1973,27 @@ function scheduleRedetect() {
 
 els.btnQuickAuto90.addEventListener('click', () => {
   state.rectify90 = !state.rectify90;
+  savePersistedSettings();
   runDetection();
 });
 
 els.btnQuickAutoCircle.addEventListener('click', () => {
   state.autoCircle = !state.autoCircle;
+  savePersistedSettings();
   runDetection();
 });
 
 els.sliderMinAngle.addEventListener('input', () => {
   state.minCurveAngleDeg = parseInt(els.sliderMinAngle.value, 10);
   els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
+  savePersistedSettings();
   scheduleRedetect();
 });
 
 els.sliderClosing.addEventListener('input', () => {
   state.closing = parseInt(els.sliderClosing.value, 10);
   els.valClosing.textContent = `${state.closing} px`;
+  savePersistedSettings();
   scheduleRedetect();
 });
 
@@ -1907,6 +2027,7 @@ document.getElementById('btnModeSketch').addEventListener('click', () => {
   state.detectionMode = 'sketch';
   state.activeTool = 'select';
   els.perspectiveBar.hidden = true;
+  savePersistedSettings();
   syncToolModeUI();
   runDetection();
 });
@@ -1915,6 +2036,7 @@ document.getElementById('btnModeSolid').addEventListener('click', () => {
   state.detectionMode = 'solid';
   state.activeTool = 'select';
   els.perspectiveBar.hidden = true;
+  savePersistedSettings();
   syncToolModeUI();
   runDetection();
 });
@@ -2007,6 +2129,7 @@ els.inputRealMeasure.addEventListener('keydown', (e) => {
 els.selectUnit.addEventListener('change', () => {
   state.unit = els.selectUnit.value;
   els.qmUnitLabel.textContent = state.unit;
+  savePersistedSettings();
 });
 document.getElementById('btnQmApply').addEventListener('click', () => {
   applyCalibrationFromValue(els.qmInput.value);
@@ -2023,19 +2146,23 @@ document.getElementById('btnQmClose').addEventListener('click', () => {
 els.sliderSensitivity.addEventListener('input', () => {
   state.sensitivity = parseInt(els.sliderSensitivity.value, 10);
   els.valSensitivity.textContent = String(state.sensitivity);
+  savePersistedSettings();
   scheduleRedetect();
 });
 els.sliderMinArea.addEventListener('input', () => {
   state.minAreaPct = parseFloat(els.sliderMinArea.value);
   els.valMinArea.textContent = `${state.minAreaPct.toFixed(2)}%`;
+  savePersistedSettings();
   scheduleRedetect();
 });
 els.chkAutoLevel.addEventListener('change', () => {
   state.autoLevel = els.chkAutoLevel.checked;
+  savePersistedSettings();
   runDetection();
 });
 els.chkInvert.addEventListener('change', () => {
   state.invert = els.chkInvert.checked;
+  savePersistedSettings();
   runDetection();
 });
 els.chkShowMask.addEventListener('change', () => {
@@ -2054,6 +2181,7 @@ els.chkToggleHoleAdv.addEventListener('change', () => {
 document.getElementById('btnRedetect').addEventListener('click', () => runDetection());
 
 document.getElementById('btnResetAll').addEventListener('click', () => {
+  state.detectionMode = 'sketch';
   state.sensitivity = 14;
   state.closing = 2;
   state.minCurveAngleDeg = 14;
@@ -2064,6 +2192,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.invert = false;
   state.showImgMask = false;
   state.activeTool = 'select';
+  state.deletedRegions = [];
   els.sliderSensitivity.value = '14';
   els.valSensitivity.textContent = '14';
   els.sliderClosing.value = '2';
@@ -2076,6 +2205,9 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.chkInvert.checked = false;
   els.chkShowMask.checked = false;
   document.getElementById('btnImgToggleMask').classList.remove('active');
+  try {
+    window.localStorage.removeItem(SETTINGS_STORAGE_KEY);
+  } catch {}
   syncToolModeUI();
   if (state.rawSourceCanvas) {
     state.workingCanvas = state.rawSourceCanvas;
@@ -2379,26 +2511,31 @@ els.imageStageWrapper.addEventListener(
 document.getElementById('btnDxfLayerExt').addEventListener('click', (e) => {
   state.dxfLayerExt = !state.dxfLayerExt;
   e.currentTarget.classList.toggle('active', state.dxfLayerExt);
+  savePersistedSettings();
   renderRightDxfViewport();
 });
 document.getElementById('btnDxfLayerHoles').addEventListener('click', (e) => {
   state.dxfLayerHoles = !state.dxfLayerHoles;
   e.currentTarget.classList.toggle('active', state.dxfLayerHoles);
+  savePersistedSettings();
   renderRightDxfViewport();
 });
 document.getElementById('btnDxfLayerDims').addEventListener('click', (e) => {
   state.dxfLayerDims = !state.dxfLayerDims;
   e.currentTarget.classList.toggle('active', state.dxfLayerDims);
+  savePersistedSettings();
   renderRightDxfViewport();
 });
 document.getElementById('btnDxfLayerBoard').addEventListener('click', (e) => {
   state.dxfLayerBoard = !state.dxfLayerBoard;
   e.currentTarget.classList.toggle('active', state.dxfLayerBoard);
+  savePersistedSettings();
   renderRightDxfViewport();
 });
 document.getElementById('btnDxfToggleGrid').addEventListener('click', (e) => {
   state.dxfShowGrid = !state.dxfShowGrid;
   e.currentTarget.classList.toggle('active', state.dxfShowGrid);
+  savePersistedSettings();
   renderRightDxfViewport();
 });
 
@@ -2469,6 +2606,7 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
     document.querySelectorAll('.lang-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.lang = btn.getAttribute('data-lang');
+    savePersistedSettings();
     applyI18n();
   });
 });
@@ -2490,19 +2628,23 @@ document.getElementById('btnCloseDxfModal').addEventListener('click', () => (els
 
 document.getElementById('selectDxfEntityType').addEventListener('change', (e) => {
   state.dxfEntityType = e.target.value;
+  savePersistedSettings();
   openDxfInspectorModal();
 });
 document.getElementById('selectDxfOrigin').addEventListener('change', (e) => {
   state.dxfOriginMode = e.target.value;
+  savePersistedSettings();
   updateAllViews();
   openDxfInspectorModal();
 });
 document.getElementById('chkDxfIncludeLabels').addEventListener('change', (e) => {
   state.dxfIncludeLabels = e.target.checked;
+  savePersistedSettings();
   openDxfInspectorModal();
 });
 document.getElementById('chkDxfIncludeBoard').addEventListener('change', (e) => {
   state.dxfIncludeBoard = e.target.checked;
+  savePersistedSettings();
   openDxfInspectorModal();
 });
 
@@ -2553,6 +2695,7 @@ window.addEventListener('resize', () => {
 // ============================================================================
 // 13. INITIAL BOOT
 // ============================================================================
+loadPersistedSettings();
 applyI18n();
 syncToolModeUI();
 loadSample('squareHole');

@@ -849,69 +849,181 @@ function offsetPolygonOutward(pts, delta) {
   return out;
 }
 
+function chaikinSmoothOpen(pts, iterations = 2) {
+  let cur = pts.slice();
+  for (let it = 0; it < iterations; it++) {
+    if (cur.length < 3) break;
+    const next = [cur[0]];
+    for (let i = 0; i < cur.length - 1; i++) {
+      const a = cur[i];
+      const b = cur[i + 1];
+      next.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]]);
+      next.push([0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+    }
+    next.push(cur[cur.length - 1]);
+    cur = next;
+  }
+  return cur;
+}
+
+function chaikinSmoothClosed(pts, iterations = 2) {
+  let cur = pts.slice();
+  for (let it = 0; it < iterations; it++) {
+    if (cur.length < 3) break;
+    const next = [];
+    const n = cur.length;
+    for (let i = 0; i < n; i++) {
+      const a = cur[i];
+      const b = cur[(i + 1) % n];
+      next.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]]);
+      next.push([0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false) {
+  if (spanPts.length <= 2) return spanPts.slice();
+  const threshold = Math.max(2, Math.min(45, minAngleDeg));
+  const out = [spanPts[0]];
+  let accAngle = 0;
+  let prevDir = null;
+
+  const limit = closed ? spanPts.length : spanPts.length - 1;
+  for (let i = 1; i < limit; i++) {
+    const a = spanPts[i - 1];
+    const b = spanPts[i];
+    const c = spanPts[(i + 1) % spanPts.length];
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (l1 < 0.4 || l2 < 0.4) continue;
+
+    const dir1 = prevDir !== null ? prevDir : Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const dir2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+    let dTheta = Math.abs(dir2 - dir1);
+    if (dTheta > Math.PI) dTheta = 2 * Math.PI - dTheta;
+    accAngle += (dTheta * 180) / Math.PI;
+    prevDir = dir2;
+
+    if (accAngle >= threshold) {
+      out.push(b);
+      accAngle = 0;
+    }
+  }
+
+  if (!closed) {
+    out.push(spanPts[spanPts.length - 1]);
+  }
+  return out;
+}
+
 function simplifyByMinAngle(pts, minAngleDeg) {
   if (pts.length <= 3) return pts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const perim = polygonPerimeter(pts);
-  // Ignore tiny marker-corner micro-bevels (< 1.6% of perimeter when angle threshold >= 10°)
-  const minEdgeLen = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 1.8;
+  const minCornerSeg = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 2.5;
 
+  // Step 1: Identify true sharp corners (exterior turn >= 42° over local chord)
   const n = pts.length;
-  let kept = [pts[0]];
-  let lastDir = null;
-
-  for (let i = 1; i < n; i++) {
-    const prev = kept[kept.length - 1];
+  const sharpIndices = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
     const cur = pts[i];
     const next = pts[(i + 1) % n];
-    const d1x = cur[0] - prev[0];
-    const d1y = cur[1] - prev[1];
-    const l1 = Math.hypot(d1x, d1y);
-    if (l1 < minEdgeLen) continue;
-
-    const d2x = next[0] - cur[0];
-    const d2y = next[1] - cur[1];
-    const l2 = Math.hypot(d2x, d2y);
-    if (l2 < 1.5) continue;
-
-    const a1 = lastDir !== null ? lastDir : Math.atan2(d1y, d1x);
-    const a2 = Math.atan2(d2y, d2x);
-    let diff = Math.abs(a2 - a1);
-    if (diff > Math.PI) diff = 2 * Math.PI - diff;
-    const turnDeg = (diff * 180) / Math.PI;
-
-    if (turnDeg >= threshold) {
-      kept.push(cur);
-      lastDir = a2;
+    const v1x = cur[0] - prev[0];
+    const v1y = cur[1] - prev[1];
+    const v2x = next[0] - cur[0];
+    const v2y = next[1] - cur[1];
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    if (l1 < 1.2 || l2 < 1.2) continue;
+    const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+    const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
+    if (turnDeg >= 40) {
+      sharpIndices.push(i);
     }
   }
 
-  if (kept.length < 3) kept = pts.slice();
+  // Case A: Smooth closed curve (e.g. circle, oval, kidney/organic loop — NO sharp corners!)
+  if (sharpIndices.length === 0) {
+    const smooth = chaikinSmoothClosed(pts, 2);
+    const sampled = sampleSpanByTurnAngle(smooth, threshold, true);
+    return sampled.length >= 4 ? sampled : smooth;
+  }
 
-  // Prune any remaining near-collinear vertices or tiny corner micro-bevels
-  for (let pass = 0; pass < 3; pass++) {
-    if (kept.length <= 3) break;
-    const pruned = [];
-    for (let i = 0; i < kept.length; i++) {
-      const prev = kept[(i - 1 + kept.length) % kept.length];
-      const cur = kept[i];
-      const next = kept[(i + 1) % kept.length];
-      const v1x = cur[0] - prev[0];
-      const v1y = cur[1] - prev[1];
-      const v2x = next[0] - cur[0];
-      const v2y = next[1] - cur[1];
-      const l1 = Math.hypot(v1x, v1y);
-      const l2 = Math.hypot(v2x, v2y);
-      if (l1 < minEdgeLen && l2 > minEdgeLen) continue;
-      if (l1 < 1.5 || l2 < 1.5) continue;
-      const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
-      const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
-      if (turnDeg >= threshold) pruned.push(cur);
+  // Case B: Shape has sharp corners (e.g. square, pentagon, D-shape/arch with straight + curved spans!)
+  const result = [];
+  const k = sharpIndices.length;
+  for (let s = 0; s < k; s++) {
+    const startIdx = sharpIndices[s];
+    const endIdx = sharpIndices[(s + 1) % k];
+
+    // Extract open span from startIdx -> endIdx
+    const span = [];
+    let idx = startIdx;
+    for (let guard = 0; guard <= n; guard++) {
+      span.push(pts[idx]);
+      if (idx === endIdx && guard > 0) break;
+      idx = (idx + 1) % n;
     }
-    if (pruned.length >= 3 && pruned.length < kept.length) {
-      kept = pruned;
+
+    // Check if span is straight or genuinely curved (max deviation from chord start->end)
+    const startPt = span[0];
+    const endPt = span[span.length - 1];
+    const chordLen = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
+    let maxDev = 0;
+    for (let j = 1; j < span.length - 1; j++) {
+      const d = pointToSegmentDist(span[j], startPt, endPt);
+      if (d > maxDev) maxDev = d;
+    }
+
+    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(3.5, chordLen * 0.045);
+    let processedSpan;
+    if (isCurvedSpan) {
+      // Smooth curved arc between sharp corners (like an arched top or rounded side) and sample by minAngleDeg!
+      const smoothed = chaikinSmoothOpen(span, 2);
+      processedSpan = sampleSpanByTurnAngle(smoothed, threshold, false);
     } else {
-      break;
+      // Straight span between sharp corners (merge tiny marker jitter along straight lines)
+      const eps = Math.max(2.0, chordLen * 0.025 * Math.min(2, threshold / 12));
+      processedSpan = rdpOpen(span, eps);
+    }
+
+    // Append all except the last vertex (which is the start of the next span)
+    for (let j = 0; j < processedSpan.length - 1; j++) {
+      result.push(processedSpan[j]);
+    }
+  }
+
+  let kept = result.length >= 3 ? result : pts.slice();
+
+  // Final cleanup: merge tiny marker-corner micro-bevels (< minCornerSeg) on polygonal shapes only
+  if (kept.length <= 12) {
+    for (let pass = 0; pass < 3; pass++) {
+      if (kept.length <= 3) break;
+      const pruned = [];
+      for (let i = 0; i < kept.length; i++) {
+        const prev = kept[(i - 1 + kept.length) % kept.length];
+        const cur = kept[i];
+        const next = kept[(i + 1) % kept.length];
+        const v1x = cur[0] - prev[0];
+        const v1y = cur[1] - prev[1];
+        const v2x = next[0] - cur[0];
+        const v2y = next[1] - cur[1];
+        const l1 = Math.hypot(v1x, v1y);
+        const l2 = Math.hypot(v2x, v2y);
+        if (l1 < minCornerSeg && l2 > minCornerSeg) continue;
+        if (l1 < 1.5 || l2 < 1.5) continue;
+        const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+        const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
+        if (turnDeg >= threshold) pruned.push(cur);
+      }
+      if (pruned.length >= 3 && pruned.length < kept.length) {
+        kept = pruned;
+      } else {
+        break;
+      }
     }
   }
 
@@ -927,8 +1039,8 @@ function classifyAndRectifyContour(rawPts, options) {
   const centroid = polygonCentroid(rawPts);
   const obb = computeMinimumOBB(rawPts);
 
-  // 1. Pre-smooth pixel staircase with gentle RDP scaled by minCurveAngleDeg, then apply turn-angle segmentation
-  const baseEps = Math.max(0.6, perim * 0.0012 * Math.max(0.5, minCurveAngleDeg / 8));
+  // 1. Gentle RDP removes 1-pixel grid staircase while preserving smooth arcs & sharp corners
+  const baseEps = Math.max(1.2, Math.min(3.2, perim * 0.0028));
   const rdpPts = rdpClosed(rawPts, baseEps);
   let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg);
 
