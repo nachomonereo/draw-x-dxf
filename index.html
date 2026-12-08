@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DRAW-X — Drawing to DXF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <!-- MINIMAL SWISS TOPBAR -->
+  <header class="topbar">
+    <div class="brand-cell">
+      <div class="brand-mark">DX</div>
+      <div class="brand-text">
+        <h1>DRAW-X</h1>
+        <p class="subtitle" id="lblAppSubtitle">DRAWING TO DXF</p>
+      </div>
+    </div>
+
+    <!-- SIMPLE 3-STEP WORKFLOW BAR -->
+    <nav class="step-nav" aria-label="Pasos">
+      <button type="button" class="step-pill active" id="btnStepUpload">
+        <span class="type-num">01</span>
+        <strong data-i18n="step1">Foto</strong>
+      </button>
+      <span class="step-arrow">→</span>
+      <button type="button" class="step-pill" id="btnStepMeasure">
+        <span class="type-num">02</span>
+        <strong data-i18n="step2">Medida</strong>
+      </button>
+      <span class="step-arrow">→</span>
+      <button type="button" class="step-pill" id="btnStepExport">
+        <span class="type-num">03</span>
+        <strong data-i18n="step3">DXF</strong>
+      </button>
+    </nav>
+
+    <div class="header-actions">
+      <div class="lang-switch" id="langSwitch" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="es">ES</button>
+        <button type="button" class="lang-btn" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="nl">NL</button>
+      </div>
+      <button type="button" class="btn-secondary" id="btnToggleAdvanced">
+        <span data-i18n="btnAdvanced">AJUSTES</span>
+      </button>
+      <button type="button" class="btn-factory" id="btnTopDownloadDxf">
+        <span data-i18n="btnDownloadDxf">DESCARGAR .DXF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace">
+    <!-- CLEAN SIDEBAR: 01 BIG UPLOAD -> 02 MEDIDA REAL -> 03 AJUSTES RÁPIDOS -> (+ AVANZADO ESCONDIDO) -> DESCARGAR DXF -->
+    <aside class="sidebar">
+      <input type="file" id="fileInputImage" accept="image/*" hidden />
+      <input type="file" id="fileInputDxf" accept=".dxf,.DXF" hidden />
+
+      <!-- 01: BIG HERO UPLOAD ZONE -->
+      <div class="panel-section">
+        <div class="section-header">
+          <h2 data-i18n="sec01Title">01 / Subir Dibujo</h2>
+        </div>
+
+        <div class="upload-dropzone upload-hero" id="uploadDropzone" tabindex="0" role="button" aria-label="Subir foto o dibujo">
+          <div class="upload-hero-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M12 16V4" />
+              <polyline points="6 10 12 4 18 10" />
+              <path d="M4 17v3h16v-3" />
+            </svg>
+          </div>
+          <strong class="upload-hero-title" data-i18n="uploadTitle">SUBIR O HACER FOTO</strong>
+          <small class="upload-hero-sub" data-i18n="uploadSub">Clic, arrastra una imagen o pega (Ctrl+V)</small>
+        </div>
+
+        <div class="sample-inline">
+          <span data-i18n="samplesLabel">Ejemplos:</span>
+          <button type="button" class="sample-link active" data-sample="squareHole" data-i18n="sampleSquare">Cuadrado</button>
+          <span>·</span>
+          <button type="button" class="sample-link" data-sample="polygons" data-i18n="samplePolygons">Polígonos</button>
+          <span>·</span>
+          <button type="button" class="sample-link" data-sample="lshape" data-i18n="sampleLShape">Pieza L</button>
+        </div>
+      </div>
+
+      <!-- 02: MEDIDA REAL -->
+      <div class="panel-section dimensions-block">
+        <div class="section-header">
+          <h2 data-i18n="sec02Title">02 / Medida Real</h2>
+          <span class="scale-pill uncalibrated" id="scaleStatusPill">SIN ESCALA</span>
+        </div>
+
+        <p class="simple-hint" data-i18n="calibHintSimple">
+          Toca un lado en el dibujo y escribe su medida (los fijados quedan en rojo):
+        </p>
+
+        <div class="calib-ref-inline" id="calibRefInfo">Selecciona un lado</div>
+
+        <div class="calib-input-row">
+          <input type="number" id="inputRealMeasure" class="mono-input" min="1" step="any" value="600" placeholder="600" />
+          <select id="selectUnit" class="styled-select unit-select" aria-label="Unit">
+            <option value="mm" selected>mm</option>
+            <option value="cm">cm</option>
+            <option value="m">m</option>
+          </select>
+          <button type="button" class="btn-primary calib-apply-btn" id="btnApplyCalibration" data-i18n="btnApply">OK</button>
+        </div>
+
+        <!-- OBJECT ANGLE / ROTATION -->
+        <div class="angle-inline-row">
+          <label for="inputObjectAngle" data-i18n="lblObjAngle">Ángulo objeto</label>
+          <div class="angle-input-wrap">
+            <input type="number" id="inputObjectAngle" class="mono-input angle-input" step="1" value="0" placeholder="0" />
+            <span class="angle-deg">°</span>
+            <button type="button" class="mini-btn" id="btnApplyObjAngle" title="Aplicar ángulo">OK</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 03: AJUSTES RÁPIDOS (AUTO 90, AUTO CÍRCULO, ÁNGULO MÍN., CLOSE LINES, PUNTOS DE CONTROL) -->
+      <div class="panel-section quick-settings-block">
+        <div class="section-header">
+          <h2 data-i18n="sec03QuickTitle">03 / Ajustes Rápidos</h2>
+        </div>
+
+        <!-- AUTO 90 & AUTO CIRCLE TOGGLE PILLS -->
+        <div class="quick-toggle-row">
+          <button type="button" class="quick-toggle-btn active" id="btnQuickAuto90" aria-pressed="true">
+            <span class="qt-dot"></span>
+            <span data-i18n="quickAuto90">AUTO 90°</span>
+          </button>
+          <button type="button" class="quick-toggle-btn active" id="btnQuickAutoCircle" aria-pressed="true">
+            <span class="qt-dot"></span>
+            <span data-i18n="quickAutoCircle">AUTO CÍRCULO</span>
+          </button>
+        </div>
+
+        <!-- CURVE MIN ANGLE SLIDER -->
+        <div class="control-group">
+          <div class="control-label">
+            <label for="sliderMinAngle" data-i18n="lblMinAngle">Ángulo mín. curva</label>
+            <span class="val-display" id="valMinAngle">14°</span>
+          </div>
+          <input type="range" id="sliderMinAngle" min="3" max="35" step="1" value="14" />
+        </div>
+
+        <!-- CLOSE LINES TOLERANCE SLIDER -->
+        <div class="control-group" style="margin-bottom:12px;">
+          <div class="control-label">
+            <label for="sliderClosing" data-i18n="lblClosing">Cerrar líneas (tol.)</label>
+            <span class="val-display" id="valClosing">2 px</span>
+          </div>
+          <input type="range" id="sliderClosing" min="0" max="8" step="1" value="2" />
+        </div>
+
+        <!-- CONTROL POINTS & DELETE QUICK TOOLS -->
+        <div class="cp-tools-block">
+          <div class="cp-tools-label" data-i18n="cpToolsLabel">PUNTOS Y SELECCIÓN (SUPR = BORRAR)</div>
+          <div class="cp-tools-grid">
+            <button type="button" class="mini-btn" id="btnToolAddPoint" data-i18n="btnAddPoint">+ Punto</button>
+            <button type="button" class="mini-btn" id="btnToolDelPoint" data-i18n="btnDelPoint">− Punto</button>
+            <button type="button" class="mini-btn danger-btn" id="btnDeleteSelected" data-i18n="btnDeleteKey">Borrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- HIDDEN BY DEFAULT: ADVANCED SETTINGS -->
+      <div class="advanced-drawer-wrap">
+        <button type="button" class="advanced-toggle-bar" id="btnSidebarToggleAdvanced" aria-expanded="false">
+          <span data-i18n="advancedBarLabel">Más ajustes (foto, sensibilidad, CAD)</span>
+          <span class="adv-chevron" id="advChevron">▸</span>
+        </button>
+
+        <div id="advancedPanel" class="advanced-panel" hidden>
+          <div class="adv-group">
+            <div class="adv-title" data-i18n="advModeTitle">MODO Y HERRAMIENTAS</div>
+            <div class="adv-btn-grid">
+              <button type="button" class="mini-btn active" id="btnModeSketch" data-i18n="tabSketch">Boceto / Líneas</button>
+              <button type="button" class="mini-btn" id="btnModeSolid" data-i18n="tabSolid">Silueta / Pieza</button>
+              <button type="button" class="mini-btn" id="btnToolRuler" data-i18n="tabRuler">Regla 2 Puntos</button>
+              <button type="button" class="mini-btn" id="btnToolPerspective" data-i18n="tabPerspective">Enderezar Foto</button>
+            </div>
+            <div class="adv-btn-grid" style="margin-top:6px;">
+              <button type="button" class="mini-btn" id="btnClearRuler" data-i18n="calibClear">Quitar escala</button>
+              <button type="button" class="mini-btn" id="btnResetAll" data-i18n="btnReset">Restaurar todo</button>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <div class="adv-title">
+              <span data-i18n="advDetectTitle">DETECCIÓN AVANZADA</span>
+              <button type="button" class="reset-link" id="btnRedetect" data-i18n="btnRedetect">Recalcular</button>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <label for="sliderSensitivity" data-i18n="lblSensitivity">Sensibilidad trazo</label>
+                <span class="val-display" id="valSensitivity">14</span>
+              </div>
+              <input type="range" id="sliderSensitivity" min="2" max="45" step="1" value="14" />
+            </div>
+
+            <div class="control-group">
+              <div class="control-label">
+                <label for="sliderMinArea" data-i18n="lblMinArea">Filtro ruido (área mín.)</label>
+                <span class="val-display" id="valMinArea">0.35%</span>
+              </div>
+              <input type="range" id="sliderMinArea" min="0.05" max="5.0" step="0.05" value="0.35" />
+            </div>
+
+            <div class="toggle-grid">
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkAutoLevel" checked />
+                <span data-i18n="chkAutoLevel">Auto-enderezar</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkInvert" />
+                <span data-i18n="chkInvert">Invertir B/N</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkShowMask" />
+                <span data-i18n="chkShowMask">Ver máscara B/N</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkToggleHoleAdv" />
+                <span data-i18n="btnToggleHole">Pieza = Agujero</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <div class="adv-title" data-i18n="advCadTitle">CAD Y PLANOS</div>
+            <div class="adv-btn-grid">
+              <button type="button" class="mini-btn" id="btnOpenPlanModal" data-i18n="btnPlanPdf">Plano / PDF</button>
+              <button type="button" class="mini-btn" id="btnOpenDxfModal" data-i18n="btnInspectDxf">Ver / Abrir DXF</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EXPORT CTA -->
+      <div class="panel-section factory-sidebar-block">
+        <div class="factory-quick-spec" id="sidebarExportSpec">
+          <span data-i18n="exportSpecEmpty">Sube una foto y pon 1 medida</span>
+        </div>
+        <button type="button" class="btn-factory-full" id="btnSidebarDownloadDxf">
+          <span data-i18n="btnDownloadDxfFull">DESCARGAR .DXF</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- SPLIT VIEWPORTS: CLEAN PHOTO + CLEAN DXF -->
+    <section class="viewports">
+      <!-- LEFT VIEWPORT: FOTO -->
+      <div class="viewport-card" id="cardImage">
+        <div class="viewport-header">
+          <div>
+            <h3 id="headerImageTitle">01 / Foto</h3>
+          </div>
+          <div class="vp-layer-toggles adv-only" id="imgLayerToggles" hidden>
+            <button type="button" class="layer-toggle-btn active" id="btnImgToggleOverlay">
+              <i class="dot ext-dot"></i><span data-i18n="toggleShapes">FORMAS</span>
+            </button>
+            <button type="button" class="layer-toggle-btn" id="btnImgToggleMask">
+              <i class="dot cut-line"></i><span data-i18n="toggleMask">MÁSCARA</span>
+            </button>
+            <button type="button" class="layer-toggle-btn active" id="btnImgToggleMeasure">
+              <i class="dot int-dot"></i><span data-i18n="toggleMeasure">MEDIDA</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-stage-wrapper" id="imageStageWrapper">
+          <canvas id="imageCanvas"></canvas>
+          <svg id="imageOverlaySvg" class="overlay-svg"></svg>
+
+          <!-- PERSPECTIVE WARP BAR -->
+          <div id="perspectiveBar" class="floating-action-bar" hidden>
+            <span data-i18n="perspInstructions">Arrastra las 4 esquinas y pulsa Aplicar</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-primary sm-btn" id="btnApplyPerspective" data-i18n="btnApplyPersp">APLICAR</button>
+              <button type="button" class="btn-secondary sm-btn" id="btnResetPerspective" data-i18n="btnResetPersp">RESTAURAR</button>
+              <button type="button" class="btn-secondary sm-btn" id="btnCancelPerspective" data-i18n="btnCancel">CANCELAR</button>
+            </div>
+          </div>
+
+          <!-- ACTIVE CONTROL POINT MODE HINT -->
+          <div id="toolModeBanner" class="floating-tool-hint" hidden>
+            <span id="toolModeText">Haz clic en un borde para añadir un punto</span>
+            <button type="button" class="qm-close" id="btnCancelToolMode">×</button>
+          </div>
+
+          <!-- FLOATING QUICK MEASURE POPOVER -->
+          <div id="quickMeasurePopover" class="quick-measure-popover" hidden>
+            <div class="qm-head">
+              <strong id="qmTitle">Medida de este lado</strong>
+              <button type="button" class="qm-close" id="btnQmClose">×</button>
+            </div>
+            <div class="qm-body">
+              <input type="number" id="qmInput" class="mono-input" min="1" step="any" placeholder="600" />
+              <span class="qm-unit" id="qmUnitLabel">mm</span>
+              <button type="button" class="btn-primary sm-btn" id="btnQmApply">OK</button>
+            </div>
+          </div>
+
+          <!-- FLOATING QUICK ANGLE POPOVER ON VERTEX CLICK -->
+          <div id="vertexAnglePopover" class="quick-measure-popover" hidden>
+            <div class="qm-head">
+              <strong id="vaTitle">Ángulo vértice</strong>
+              <button type="button" class="qm-close" id="btnVaClose">×</button>
+            </div>
+            <div class="qm-body">
+              <input type="number" id="vaInput" class="mono-input" min="5" max="355" step="0.5" placeholder="90" />
+              <span class="qm-unit">°</span>
+              <button type="button" class="btn-primary sm-btn" id="btnVaApply">OK</button>
+            </div>
+            <div class="va-chips">
+              <button type="button" class="mini-btn" data-va-preset="45">45°</button>
+              <button type="button" class="mini-btn" data-va-preset="90">90°</button>
+              <button type="button" class="mini-btn" data-va-preset="120">120°</button>
+              <button type="button" class="mini-btn" data-va-preset="135">135°</button>
+            </div>
+          </div>
+
+          <!-- EMPTY PROMPT -->
+          <div id="emptyStagePrompt" class="empty-stage-prompt">
+            <div class="empty-prompt-card">
+              <span class="brand-mark">DX</span>
+              <h3 data-i18n="emptyPromptTitle">Sube una foto o dibujo</h3>
+              <p data-i18n="emptyPromptDesc">Reconoce cuadrados, polígonos y curvas. Pon una medida y descarga tu DXF.</p>
+              <div class="empty-prompt-actions">
+                <button type="button" class="btn-factory" id="btnEmptyUpload" data-i18n="btnChooseImage">SUBIR FOTO</button>
+                <button type="button" class="btn-secondary" id="btnEmptyLoadSample" data-i18n="btnTrySample">VER EJEMPLO</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="zoom-toolbar-2d" aria-label="Zoom Foto">
+            <button type="button" class="zoom-btn" id="btnImgPanMode" title="Mover (o mantén Espacio / clic derecho)">MOVER</button>
+            <button type="button" class="zoom-btn" id="btnImgZoomOut">−</button>
+            <span class="zoom-badge" id="imgZoomBadge">100%</span>
+            <button type="button" class="zoom-btn" id="btnImgZoomIn">+</button>
+            <button type="button" class="zoom-btn reset" id="btnImgZoomFit">FIT</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT VIEWPORT: DXF 1:1 -->
+      <div class="viewport-card" id="cardDxf">
+        <div class="viewport-header">
+          <div>
+            <h3 id="headerDxfTitle">02 / DXF (1:1 mm)</h3>
+          </div>
+          <div class="vp-layer-toggles adv-only" id="dxfLayerToggles" hidden>
+            <button type="button" class="layer-toggle-btn active" id="btnDxfLayerExt">
+              <i class="dot ext-dot"></i><span data-i18n="layerExt">CONTORNO</span>
+            </button>
+            <button type="button" class="layer-toggle-btn active" id="btnDxfLayerHoles">
+              <i class="dot int-dot"></i><span data-i18n="layerHoles">AGUJEROS</span>
+            </button>
+            <button type="button" class="layer-toggle-btn active" id="btnDxfLayerDims">
+              <i class="dot off-dot"></i><span data-i18n="layerDims">COTAS</span>
+            </button>
+            <button type="button" class="layer-toggle-btn" id="btnDxfLayerBoard">
+              <i class="dot cut-line"></i><span>2440×1220</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-2d-wrapper dxf-viewer-wrapper" id="dxfStageWrapper">
+          <svg id="dxfViewerSvg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+
+          <div class="dims-overlay-3d" id="dxfStatusOverlay">
+            <span id="dxfOverlayBadge">1:1 MM</span>
+            <span class="sep">|</span>
+            <span id="dxfOverlayDims">0 piezas</span>
+          </div>
+
+          <div class="piece-hud" id="dxfPieceHud" hidden>
+            <div class="hud-color" id="dxfHudColor"></div>
+            <div>
+              <strong id="dxfHudTitle">#01 CUADRADO</strong>
+              <p id="dxfHudDesc">600 × 600 mm</p>
+            </div>
+          </div>
+
+          <div class="zoom-toolbar-2d" aria-label="Zoom DXF">
+            <button type="button" class="zoom-btn" id="btnDxfPanMode" title="Mover (o clic derecho / Espacio)">MOVER</button>
+            <button type="button" class="zoom-btn" id="btnDxfZoomOut">−</button>
+            <span class="zoom-badge" id="dxfZoomBadge">100%</span>
+            <button type="button" class="zoom-btn" id="btnDxfZoomIn">+</button>
+            <button type="button" class="zoom-btn reset" id="btnDxfZoomFit">FIT</button>
+            <button type="button" class="zoom-btn active" id="btnDxfToggleGrid">GRID</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SHOP DRAWING / PLANO PDF MODAL -->
+  <div id="planModal" class="shop-modal-backdrop" hidden>
+    <div class="shop-modal-container">
+      <div class="shop-modal-topbar no-print">
+        <div class="shop-topbar-left">
+          <span class="brand-mark">DX</span>
+          <div>
+            <strong data-i18n="planModalTitle">PLANO TÉCNICO Y LISTA DE PIEZAS (MM)</strong>
+          </div>
+        </div>
+        <div class="shop-topbar-actions">
+          <button type="button" class="btn-primary" id="btnPlanDownloadDxf">
+            <span>.DXF (1:1 MM)</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btnPrintPlanPdf">
+            <span data-i18n="btnSavePdf">GUARDAR PDF</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btnClosePlanModal">
+            <span data-i18n="btnClose">CERRAR</span>
+          </button>
+        </div>
+      </div>
+      <div class="shop-sheet-scroll">
+        <div id="planSheet" class="shop-sheet"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DXF INSPECTOR & VERIFIER MODAL -->
+  <div id="dxfModal" class="shop-modal-backdrop" hidden>
+    <div class="factory-modal-container">
+      <div class="shop-modal-topbar">
+        <div class="shop-topbar-left">
+          <span class="brand-mark" style="background:#C83228;color:#FFF;">DXF</span>
+          <div>
+            <strong data-i18n="dxfModalTitle">INSPECTOR Y VERIFICADOR .DXF (1:1 MM)</strong>
+          </div>
+        </div>
+        <div class="shop-topbar-actions">
+          <button type="button" class="btn-secondary" id="btnLoadExternalDxf">
+            <span data-i18n="btnOpenExistingDxf">ABRIR .DXF EXTERNO</span>
+          </button>
+          <button type="button" class="btn-factory" id="btnModalDownloadDxf">
+            <span data-i18n="btnDownloadDxf">DESCARGAR .DXF</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btnCloseDxfModal">
+            <span data-i18n="btnClose">CERRAR</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="factory-modal-body">
+        <div class="factory-col-form">
+          <div class="factory-card">
+            <div class="factory-card-title" data-i18n="dxfSettingsTitle">01 // OPCIONES DE EXPORTACIÓN CAD</div>
+            <div class="factory-form-grid">
+              <div class="factory-field">
+                <label for="selectDxfEntityType" data-i18n="lblEntityType">Entidad CAD</label>
+                <select id="selectDxfEntityType" class="styled-select">
+                  <option value="POLYLINE" selected>POLYLINE cerrada (Rhino / VCarve / AutoCAD)</option>
+                  <option value="LINE">LINE (Compatibilidad universal CNC)</option>
+                </select>
+              </div>
+              <div class="factory-field">
+                <label for="selectDxfOrigin" data-i18n="lblOriginMode">Origen (0, 0)</label>
+                <select id="selectDxfOrigin" class="styled-select">
+                  <option value="bottomLeft" selected>Esquina inferior izquierda (0,0)</option>
+                  <option value="center">Centrado en (0,0)</option>
+                </select>
+              </div>
+              <div class="factory-field full">
+                <label class="checkbox-row" style="margin-top:4px;">
+                  <input type="checkbox" id="chkDxfIncludeLabels" checked />
+                  <span data-i18n="chkDxfLabels">Incluir textos de medidas en capa 04_PART_LABELS</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="chkDxfIncludeBoard" />
+                  <span data-i18n="chkDxfBoard">Incluir marco tablero 2440 × 1220 mm (00_STOCK_BOARD)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="factory-card">
+            <div class="factory-card-title" data-i18n="dxfSummaryTitle">02 // RESUMEN DE ENTIDADES DXF</div>
+            <div id="dxfSummaryCards" class="factory-mat-grid"></div>
+            <button type="button" class="btn-secondary" id="btnCopyDxfCode" style="width:100%;justify-content:center;">
+              <span data-i18n="btnCopyDxf">COPIAR CÓDIGO DXF</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="factory-col-preview">
+          <div class="factory-card" style="height:100%;display:flex;flex-direction:column;">
+            <div class="factory-card-title">
+              <span data-i18n="dxfRawTitle">VISTA PREVIA ASCII .DXF ($INSUNITS = 4 MM)</span>
+              <span id="dxfByteSize">0 KB</span>
+            </div>
+            <textarea id="textareaDxfPreview" class="factory-dossier-textarea" readonly></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastBanner" class="toast-banner" hidden></div>
+
+  <script type="module" src="app.js?v=3"></script>
+</body>
+</html>
