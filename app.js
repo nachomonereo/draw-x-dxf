@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js';
+} from './vision.js?v=4';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js';
+} from './dxf.js?v=4';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
