@@ -852,8 +852,10 @@ function offsetPolygonOutward(pts, delta) {
 function simplifyByMinAngle(pts, minAngleDeg) {
   if (pts.length <= 3) return pts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
+  const perim = polygonPerimeter(pts);
+  // Ignore tiny marker-corner micro-bevels (< 1.6% of perimeter when angle threshold >= 10°)
+  const minEdgeLen = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 1.8;
 
-  // First resample/decimate by cumulative turn angle so smooth curves yield ~360/minAngleDeg segments
   const n = pts.length;
   let kept = [pts[0]];
   let lastDir = null;
@@ -865,7 +867,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
     const d1x = cur[0] - prev[0];
     const d1y = cur[1] - prev[1];
     const l1 = Math.hypot(d1x, d1y);
-    if (l1 < 1.5) continue;
+    if (l1 < minEdgeLen) continue;
 
     const d2x = next[0] - cur[0];
     const d2y = next[1] - cur[1];
@@ -886,7 +888,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
 
   if (kept.length < 3) kept = pts.slice();
 
-  // Prune any remaining vertices whose local turn angle is below minAngleDeg
+  // Prune any remaining near-collinear vertices or tiny corner micro-bevels
   for (let pass = 0; pass < 3; pass++) {
     if (kept.length <= 3) break;
     const pruned = [];
@@ -900,6 +902,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       const v2y = next[1] - cur[1];
       const l1 = Math.hypot(v1x, v1y);
       const l2 = Math.hypot(v2x, v2y);
+      if (l1 < minEdgeLen && l2 > minEdgeLen) continue;
       if (l1 < 1.5 || l2 < 1.5) continue;
       const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
       const turnDeg = (Math.acos(cosT) * 180) / Math.PI;

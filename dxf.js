@@ -201,10 +201,9 @@ export function generateDxfString(cadModel, options = {}) {
 
     if (includeLabels) {
       const [cx, cy] = s.centroidMm;
-      const numStr = String(s.index).padStart(2, '0');
       const dimText = s.circleMm
-        ? `#${numStr} ${kindLabelFn(s.kind)} D=${(s.circleMm.r * 2).toFixed(1)}mm`
-        : `#${numStr} ${kindLabelFn(s.kind)} ${s.widthMm.toFixed(1)}x${s.heightMm.toFixed(1)}mm`;
+        ? `${s.index} (D=${(s.circleMm.r * 2).toFixed(0)}mm)`
+        : `${s.index} (${s.widthMm.toFixed(0)}x${s.heightMm.toFixed(0)}mm)`;
       const textH = Math.max(8, Math.min(28, Math.min(s.widthMm, s.heightMm) * 0.08));
       dxf += `0\nTEXT\n8\n04_PART_LABELS\n10\n${cx.toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n40\n${textH.toFixed(2)}\n1\n${dimText}\n`;
       entityCount++;
@@ -633,7 +632,7 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
       }
     }
 
-    // Center Piece Label (offset upward if a hole sits right at this centroid)
+    // Minimal Number Label (1, 2, 3...) — offset upward if a hole sits right at this centroid
     const [cx, cy] = s.centroidMm;
     const hasCenteredHole =
       !s.isHole &&
@@ -643,18 +642,18 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
           Math.hypot(other.centroidMm[0] - cx, other.centroidMm[1] - cy) < Math.min(s.widthMm, s.heightMm) * 0.25
       );
     const svgCy = hasCenteredHole ? -s.bboxMm.maxY + fontSize * 1.9 : -cy;
-    const numStr = `#${String(s.index).padStart(2, '0')}`;
+    const numStr = String(s.index);
     const dimSummary = s.circleMm
-      ? `Ø ${(s.circleMm.r * 2).toFixed(1)} ${unitSuffix}`
-      : `${s.widthMm.toFixed(1)} × ${s.heightMm.toFixed(1)} ${unitSuffix}`;
+      ? `Ø ${(s.circleMm.r * 2).toFixed(0)} ${unitSuffix}`
+      : `${s.widthMm.toFixed(0)} × ${s.heightMm.toFixed(0)} ${unitSuffix}`;
 
     html += `<g pointer-events="none">
-      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.25).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${smallFont.toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
-        ${numStr} ${kindLabelFn(s.kind)}
+      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.2).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(fontSize * 1.15).toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
+        ${numStr}
       </text>
-      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 0.95).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.9).toFixed(2)}" font-weight="600" fill="#141414">
+      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 1.0).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.88).toFixed(2)}" font-weight="600" fill="#141414">
         ${dimSummary}
       </text>
     </g>`;
@@ -702,8 +701,8 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
             const isEdgeLocked = Boolean(s.lockedAxes && s.lockedAxes.edges && s.lockedAxes.edges[edge.index]);
             const lblCol = isEdgeLocked ? '#C83228' : dimCol;
             html += `<text x="${lx.toFixed(2)}" y="${(ly + smallFont * 0.3).toFixed(2)}" text-anchor="middle"
-              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.78).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
-              L${edge.index + 1}: ${edge.lengthMm.toFixed(0)}
+              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
+              ${edge.lengthMm.toFixed(0)}
             </text>`;
           }
         } else {

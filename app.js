@@ -47,10 +47,9 @@ const I18N = {
     quickAutoCircle: 'AUTO CÍRCULO',
     lblMinAngle: 'Ángulo mín. curva',
     lblClosing: 'Cerrar líneas (tol.)',
-    cpToolsLabel: 'PUNTOS Y SELECCIÓN (SUPR = BORRAR)',
-    btnAddPoint: '+ Punto',
-    btnDelPoint: '− Punto',
-    btnDeleteKey: 'Borrar',
+    cpToolsLabel: 'PUNTOS (SELECCIONA + SUPR PARA BORRAR)',
+    btnAddPoint: '+ Añadir punto',
+    btnDeleteKey: 'Borrar (Supr)',
     hintAddPoint: 'Haz clic sobre cualquier borde para añadir un punto de control',
     hintDelPoint: 'Haz clic sobre cualquier punto de control para eliminarlo',
     scaleUncalibrated: 'SIN ESCALA',
@@ -155,10 +154,9 @@ const I18N = {
     quickAutoCircle: 'AUTO CIRCLE',
     lblMinAngle: 'Min curve angle',
     lblClosing: 'Close lines (tol.)',
-    cpToolsLabel: 'CONTROL POINTS & DELETE (DEL)',
-    btnAddPoint: '+ Point',
-    btnDelPoint: '− Point',
-    btnDeleteKey: 'Delete',
+    cpToolsLabel: 'POINTS (SELECT + DEL TO DELETE)',
+    btnAddPoint: '+ Add point',
+    btnDeleteKey: 'Delete (Del)',
     hintAddPoint: 'Click on any edge to insert a new control point',
     hintDelPoint: 'Click on any control point to remove it',
     scaleUncalibrated: 'UNSCALED',
@@ -261,10 +259,9 @@ const I18N = {
     quickAutoCircle: 'AUTO CIRKEL',
     lblMinAngle: 'Min. bochthoek',
     lblClosing: 'Lijnen sluiten (tol.)',
-    cpToolsLabel: 'CONTROLEPUNTEN & WISSEN (DEL)',
-    btnAddPoint: '+ Punt',
-    btnDelPoint: '− Punt',
-    btnDeleteKey: 'Wissen',
+    cpToolsLabel: 'PUNTEN (SELECTEER + DEL OM TE WISSEN)',
+    btnAddPoint: '+ Punt toevoegen',
+    btnDeleteKey: 'Wissen (Del)',
     hintAddPoint: 'Klik op een zijde om een punt toe te voegen',
     hintDelPoint: 'Klik op een controlepunt om het te verwijderen',
     scaleUncalibrated: 'ONGESCHAALD',
@@ -444,7 +441,6 @@ const els = {
   sliderClosing: document.getElementById('sliderClosing'),
   valClosing: document.getElementById('valClosing'),
   btnToolAddPoint: document.getElementById('btnToolAddPoint'),
-  btnToolDelPoint: document.getElementById('btnToolDelPoint'),
   btnDeleteSelected: document.getElementById('btnDeleteSelected'),
   toolModeBanner: document.getElementById('toolModeBanner'),
   toolModeText: document.getElementById('toolModeText'),
@@ -740,7 +736,7 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p1: [cx - r, cy],
       p2: [cx + r, cy],
       pxLen: r * 2,
-      label: `#${String(shape.index).padStart(2, '0')} Ø (${(r * 2).toFixed(0)} px)`
+      label: `${shape.index} · Ø`
     };
   } else {
     const pts = shape.pointsPx;
@@ -755,7 +751,7 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p1: a,
       p2: b,
       pxLen: len,
-      label: `#${String(shape.index).padStart(2, '0')} ${kindLabel(shape.kind)} · L${i + 1} (${len.toFixed(0)} px)`
+      label: `${shape.index} · lado ${i + 1}`
     };
   }
 
@@ -1036,6 +1032,7 @@ function deleteControlPoint(shape, vertexIdx) {
   }
   recomputeShapeMetrics(shape);
   state.selectedVertexIdx = null;
+  els.vertexAnglePopover.hidden = true;
   if (state.calibRef && state.calibRef.shapeId === shape.id) {
     selectEdgeCalibrationForShape(shape, 0, false);
   }
@@ -1146,7 +1143,7 @@ function showVertexAnglePopover(shape, vIdx) {
   const deg = computeVertexAngleDeg(shape.pointsPx, vIdx);
   els.quickMeasurePopover.hidden = true;
   els.vertexAnglePopover.hidden = false;
-  els.vaTitle.textContent = `#${String(shape.index).padStart(2, '0')} · V${vIdx + 1} (${deg.toFixed(1)}°)`;
+  els.vaTitle.textContent = `${shape.index} · punto ${vIdx + 1} (${deg.toFixed(0)}°)`;
   els.vaInput.value = deg.toFixed(1).replace(/\.0$/, '');
   const left = Math.max(12, Math.min(wrap.clientWidth - 240, sx + 14));
   const top = Math.max(12, Math.min(wrap.clientHeight - 120, sy - 48));
@@ -1347,30 +1344,27 @@ function renderLeftImageCanvasAndOverlay() {
                 : Boolean(locks.edges && locks.edges[ei]));
             const isActiveRef =
               isLockedSeg || (state.calibRef && state.calibRef.shapeId === s.id && state.calibRef.edgeIdx === ei);
-            const prefix = isRectLike ? '' : `L${ei + 1}: `;
             const txt = state.calibrated
-              ? `${prefix}${(lenPx * state.mmPerPx).toFixed(0)} ${unitSuffix}`
-              : `${prefix}${lenPx.toFixed(0)} px`;
+              ? `${(lenPx * state.mmPerPx).toFixed(0)} ${unitSuffix}`
+              : `${lenPx.toFixed(0)} px`;
             html += renderMeasurePillSvg(px, py, txt, s.id, ei, isActiveRef);
           }
         }
 
-        // Control point handles on selected polygon (draggable, clickable to select/delete!)
+        // Control point handles on selected polygon (click to select + press Delete, or drag to move!)
         if (isSel && state.activeTool !== 'ruler') {
-          const vCls = state.activeTool === 'delPoint' ? 'svg-vertex-handle del-mode' : 'svg-vertex-handle';
           scrPts.forEach(([vx, vy], vIdx) => {
             const isVSel = state.selectedVertexIdx === vIdx;
-            const r = state.activeTool === 'delPoint' ? 7 : isVSel ? 6.5 : 5;
-            const fillV = state.activeTool === 'delPoint' || isVSel ? '#C83228' : '#FFFFFF';
-            const strokeV = isVSel ? '#141414' : '#141414';
-            html += `<circle class="${vCls}" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
+            const r = isVSel ? 7 : 5;
+            const fillV = isVSel ? '#C83228' : '#FFFFFF';
+            html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="${strokeV}" stroke-width="2" />`;
+              fill="${fillV}" stroke="#141414" stroke-width="2" />`;
           });
         }
       }
 
-      // Compact center badge
+      // Minimal number badge (1, 2, 3...)
       const hasCenteredHole =
         !s.isHole &&
         activeShapes.some(
@@ -1385,15 +1379,11 @@ function renderLeftImageCanvasAndOverlay() {
         labelImgY = minY + 34;
       }
       const [scx, scy] = imgToScreen(labelImgX, labelImgY);
-      const hasManyPills = !s.circlePx && !['square', 'rectangle'].includes(s.kind) && isSel;
-      const badgeTxt =
-        !hasManyPills && (isSel || s.obbWPx * tr.scale > 120)
-          ? `#${String(s.index).padStart(2, '0')} ${kindLabel(s.kind)}`
-          : `#${String(s.index).padStart(2, '0')}`;
-      const badgeW = Math.max(34, badgeTxt.length * 6.4 + 14);
+      const badgeTxt = String(s.index);
+      const badgeW = Math.max(24, badgeTxt.length * 8 + 12);
       html += `<g pointer-events="none">
-        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 10).toFixed(1)}" width="${badgeW.toFixed(1)}" height="19" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.94)'}" stroke="#141414" stroke-width="1" />
-        <text x="${scx.toFixed(1)}" y="${(scy + 3).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
+        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 10).toFixed(1)}" width="${badgeW.toFixed(1)}" height="20" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.94)'}" stroke="#141414" stroke-width="1.2" />
+        <text x="${scx.toFixed(1)}" y="${(scy + 3.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
           ${badgeTxt}
         </text>
       </g>`;
@@ -1493,12 +1483,11 @@ function renderRightDxfViewport() {
   if (selMm) {
     els.dxfPieceHud.hidden = false;
     els.dxfHudColor.style.backgroundColor = selMm.color;
-    const ptsCountStr = selMm.circleMm ? 'CIRCLE' : `${selMm.pointsMm.length} pts`;
-    els.dxfHudTitle.textContent = `#${String(selMm.index).padStart(2, '0')} ${kindLabel(selMm.kind)} (${ptsCountStr})`;
+    els.dxfHudTitle.textContent = `${selMm.index}`;
     const dimDesc = selMm.circleMm
-      ? `Ø ${(selMm.circleMm.r * 2).toFixed(1)} ${u} · R ${selMm.circleMm.r.toFixed(1)} ${u}`
-      : `${selMm.widthMm.toFixed(1)} × ${selMm.heightMm.toFixed(1)} ${u} · Perímetro ${selMm.perimeterMm.toFixed(0)} ${u}`;
-    const areaDesc = state.calibrated ? ` · Área ${selMm.areaM2.toFixed(3)} m²` : '';
+      ? `Ø ${(selMm.circleMm.r * 2).toFixed(0)} ${u}`
+      : `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
+    const areaDesc = state.calibrated ? ` · ${selMm.areaM2.toFixed(3)} m²` : '';
     els.dxfHudDesc.textContent = dimDesc + areaDesc;
   } else {
     els.dxfPieceHud.hidden = true;
@@ -1668,15 +1657,11 @@ function syncToolModeUI() {
   document.getElementById('btnToolRuler').classList.toggle('active', state.activeTool === 'ruler');
   document.getElementById('btnToolPerspective').classList.toggle('active', state.activeTool === 'perspective');
   els.btnToolAddPoint.classList.toggle('active', state.activeTool === 'addPoint');
-  els.btnToolDelPoint.classList.toggle('active', state.activeTool === 'delPoint');
 
   els.imageStageWrapper.classList.toggle('tool-crosshair', state.activeTool === 'ruler' || state.activeTool === 'addPoint');
 
   if (state.activeTool === 'addPoint') {
     els.toolModeText.textContent = t('hintAddPoint');
-    els.toolModeBanner.hidden = false;
-  } else if (state.activeTool === 'delPoint') {
-    els.toolModeText.textContent = t('hintDelPoint');
     els.toolModeBanner.hidden = false;
   } else {
     els.toolModeBanner.hidden = true;
@@ -1897,14 +1882,7 @@ els.btnToolAddPoint.addEventListener('click', () => {
   state.activeTool = state.activeTool === 'addPoint' ? 'select' : 'addPoint';
   els.perspectiveBar.hidden = true;
   els.quickMeasurePopover.hidden = true;
-  syncToolModeUI();
-  renderLeftImageCanvasAndOverlay();
-});
-
-els.btnToolDelPoint.addEventListener('click', () => {
-  state.activeTool = state.activeTool === 'delPoint' ? 'select' : 'delPoint';
-  els.perspectiveBar.hidden = true;
-  els.quickMeasurePopover.hidden = true;
+  els.vertexAnglePopover.hidden = true;
   syncToolModeUI();
   renderLeftImageCanvasAndOverlay();
 });
