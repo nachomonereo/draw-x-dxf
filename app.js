@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=8';
+} from './vision.js?v=9';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=8';
+} from './dxf.js?v=9';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -1408,10 +1408,18 @@ function renderLeftImageCanvasAndOverlay() {
         html += `<circle class="svg-shape-hit" data-img-shape-id="${s.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"
           fill="${fill}" stroke="${cStroke}" stroke-width="${sw}" />`;
 
+        // Always draw clear circle center crosshair (+) and dot on the photo overlay
+        const arm = Math.max(8, Math.min(18, r * 0.32));
+        html += `<g pointer-events="none">
+          <line x1="${(cx - arm).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + arm).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${cStroke}" stroke-width="2" />
+          <line x1="${cx.toFixed(1)}" y1="${(cy - arm).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + arm).toFixed(1)}" stroke="${cStroke}" stroke-width="2" />
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="${cStroke}" stroke="#FFFFFF" stroke-width="1.2" />
+        </g>`;
+
         if (state.showImgMeasure && (isSel || state.calibRef?.shapeId === s.id)) {
           const diamVal = state.calibrated ? `Ø ${(s.circlePx.r * 2 * state.mmPerPx).toFixed(0)} mm` : `Ø ${(s.circlePx.r * 2).toFixed(0)} px`;
           const isRed = Boolean((s.lockedAxes && s.lockedAxes.d) || state.calibRef?.shapeId === s.id);
-          html += renderMeasurePillSvg(cx, cy - r - 14, diamVal, s.id, 0, isRed);
+          html += renderMeasurePillSvg(cx, cy - r - 18, diamVal, s.id, 0, isRed);
         }
       } else {
         const scrPts = s.pointsPx.map(([x, y]) => imgToScreen(x, y));
@@ -1526,6 +1534,9 @@ function renderLeftImageCanvasAndOverlay() {
       if (hasCenteredHole && !s.circlePx) {
         const minY = Math.min(...s.pointsPx.map((p) => p[1]));
         labelImgY = minY + 38;
+      } else if (s.circlePx) {
+        // Offset circle badge slightly below the center crosshair so the center (+) is always 100% visible!
+        labelImgY = s.circlePx.cy + Math.max(24, s.circlePx.r * 0.55);
       }
       const [scx, scy] = imgToScreen(labelImgX, labelImgY);
       const badgeTxt = String(s.index);

@@ -140,13 +140,14 @@ export function generateDxfString(cadModel, options = {}) {
   dxf += `9\n$EXTMAX\n10\n${boundsMm.maxX.toFixed(3)}\n20\n${boundsMm.maxY.toFixed(3)}\n30\n0.0\n`;
   dxf += '0\nENDSEC\n';
 
-  // TABLES -> LAYERS (matching WOOD-X × HERSO CNC conventions)
+  // TABLES -> LAYERS (CNC conventions)
   const layers = [
     { name: '00_STOCK_BOARD', color: 8 },
     { name: '01_CUT_EXTERIOR', color: 5 },
     { name: '02_CUT_INTERIOR', color: 1 },
     { name: '03_DIMENSIONS', color: 3 },
-    { name: '04_PART_LABELS', color: 7 }
+    { name: '04_PART_LABELS', color: 7 },
+    { name: '05_CENTER_MARKS', color: 6 }
   ];
 
   dxf += `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
@@ -192,8 +193,14 @@ export function generateDxfString(cadModel, options = {}) {
 
   for (const s of shapesMm) {
     if (s.circleMm) {
-      dxf += `0\nCIRCLE\n8\n${s.layer}\n10\n${s.circleMm.cx.toFixed(3)}\n20\n${s.circleMm.cy.toFixed(3)}\n30\n0.0\n40\n${s.circleMm.r.toFixed(3)}\n`;
-      entityCount++;
+      const { cx, cy, r } = s.circleMm;
+      dxf += `0\nCIRCLE\n8\n${s.layer}\n10\n${cx.toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n40\n${r.toFixed(3)}\n`;
+      // Export exact center POINT + center crosshair (+) on 05_CENTER_MARKS for drilling/alignment
+      const arm = Math.max(4, Math.min(18, r * 0.2));
+      dxf += `0\nPOINT\n8\n05_CENTER_MARKS\n10\n${cx.toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n`;
+      dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${(cx - arm).toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n11\n${(cx + arm).toFixed(3)}\n21\n${cy.toFixed(3)}\n31\n0.0\n`;
+      dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${cx.toFixed(3)}\n20\n${(cy - arm).toFixed(3)}\n30\n0.0\n11\n${cx.toFixed(3)}\n21\n${(cy + arm).toFixed(3)}\n31\n0.0\n`;
+      entityCount += 4;
     } else {
       appendClosedPoly(s.pointsMm, s.layer);
       entityCount += entityType === 'LINE' ? s.pointsMm.length : 1;
@@ -598,10 +605,13 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
       html += `<circle class="svg-shape-hit" data-shape-id="${s.id}"
         cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}"
         fill="${fillCol}" fill-opacity="${fillOp}" stroke="${cStroke}" stroke-width="${sw.toFixed(3)}" />`;
-      // Center crosshair
-      const cr = Math.min(r * 0.28, strokeUnit * 7);
-      html += `<line x1="${(cx - cr).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + cr).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
-      html += `<line x1="${cx.toFixed(2)}" y1="${(cy - cr).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + cr).toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
+      // Prominent center crosshair (+) & center dot
+      const cr = Math.max(strokeUnit * 6, Math.min(r * 0.38, strokeUnit * 14));
+      html += `<g pointer-events="none">
+        <line x1="${(cx - cr).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + cr).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 1.35).toFixed(3)}" />
+        <line x1="${cx.toFixed(2)}" y1="${(cy - cr).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + cr).toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 1.35).toFixed(3)}" />
+        <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(strokeUnit * 2.4).toFixed(2)}" fill="${cStroke}" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" />
+      </g>`;
     } else {
       const ptsAttr = s.pointsMm.map(([x, y]) => `${x.toFixed(2)},${(-y).toFixed(2)}`).join(' ');
       html += `<polygon class="svg-shape-hit" data-shape-id="${s.id}" points="${ptsAttr}"
@@ -650,7 +660,11 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
           other.isHole &&
           Math.hypot(other.centroidMm[0] - cx, other.centroidMm[1] - cy) < Math.min(s.widthMm, s.heightMm) * 0.25
       );
-    const svgCy = hasCenteredHole ? -s.bboxMm.maxY + fontSize * 1.9 : -cy;
+    const svgCy = hasCenteredHole
+      ? -s.bboxMm.maxY + fontSize * 1.9
+      : s.circleMm
+      ? -cy + Math.max(fontSize * 1.25, s.circleMm.r * 0.52)
+      : -cy;
     const numStr = String(s.index);
     const dimSummary = s.circleMm
       ? `Ø ${(s.circleMm.r * 2).toFixed(0)} ${unitSuffix}`
