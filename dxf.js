@@ -622,14 +622,23 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
           }
         }
       }
-      // Highlight vertices when selected
-      if (isSel) {
-        for (const [vx, vy] of s.pointsMm) {
-          html += `<rect x="${(vx - strokeUnit * 2.2).toFixed(2)}" y="${(-vy - strokeUnit * 2.2).toFixed(2)}"
-            width="${(strokeUnit * 4.4).toFixed(2)}" height="${(strokeUnit * 4.4).toFixed(2)}"
-            fill="#C83228" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
+      // Highlight vertices: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with their degree tag!
+      const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
+      s.pointsMm.forEach(([vx, vy], vIdx) => {
+        const hasEditedAngle = angleLocks[vIdx] !== undefined;
+        if (hasEditedAngle) {
+          html += `<circle cx="${vx.toFixed(2)}" cy="${(-vy).toFixed(2)}" r="${(strokeUnit * 3.2).toFixed(2)}"
+            fill="#E07A00" stroke="#141414" stroke-width="${(strokeUnit * 0.9).toFixed(3)}" pointer-events="none" />`;
+          html += `<text x="${(vx + strokeUnit * 4.5).toFixed(2)}" y="${(-vy - strokeUnit * 3.5).toFixed(2)}"
+            font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="#C46600" pointer-events="none">
+            ${Number(angleLocks[vIdx]).toFixed(0)}°
+          </text>`;
+        } else if (isSel) {
+          html += `<rect x="${(vx - strokeUnit * 2.0).toFixed(2)}" y="${(-vy - strokeUnit * 2.0).toFixed(2)}"
+            width="${(strokeUnit * 4.0).toFixed(2)}" height="${(strokeUnit * 4.0).toFixed(2)}"
+            fill="#141414" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
         }
-      }
+      });
     }
 
     // Minimal Number Label (1, 2, 3...) — offset upward if a hole sits right at this centroid

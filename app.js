@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=5';
+} from './vision.js?v=6';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=5';
+} from './dxf.js?v=6';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -800,8 +800,9 @@ function unitToMmFactor(unit) {
 
 function ensureLockedAxes(shape) {
   if (!shape.lockedAxes) {
-    shape.lockedAxes = { w: false, h: false, d: false, edges: {} };
+    shape.lockedAxes = { w: false, h: false, d: false, edges: {}, angles: {} };
   }
+  if (!shape.lockedAxes.angles) shape.lockedAxes.angles = {};
   return shape.lockedAxes;
 }
 
@@ -1098,15 +1099,26 @@ function addControlPointOnEdge(shape, edgeIdx, imgClickPt = null) {
   }
 
   pts.splice(iA + 1, 0, newPt);
-  // Shift locked edge indices cleanly after insertion
-  if (shape.lockedAxes && shape.lockedAxes.edges) {
-    const updatedEdges = {};
-    for (const [k, v] of Object.entries(shape.lockedAxes.edges)) {
-      const idx = parseInt(k, 10);
-      if (idx < iA) updatedEdges[idx] = v;
-      else if (idx > iA) updatedEdges[idx + 1] = v;
+  // Shift locked edge & angle indices cleanly after insertion
+  if (shape.lockedAxes) {
+    if (shape.lockedAxes.edges) {
+      const updatedEdges = {};
+      for (const [k, v] of Object.entries(shape.lockedAxes.edges)) {
+        const idx = parseInt(k, 10);
+        if (idx < iA) updatedEdges[idx] = v;
+        else if (idx > iA) updatedEdges[idx + 1] = v;
+      }
+      shape.lockedAxes.edges = updatedEdges;
     }
-    shape.lockedAxes.edges = updatedEdges;
+    if (shape.lockedAxes.angles) {
+      const updatedAngles = {};
+      for (const [k, v] of Object.entries(shape.lockedAxes.angles)) {
+        const idx = parseInt(k, 10);
+        if (idx <= iA) updatedAngles[idx] = v;
+        else updatedAngles[idx + 1] = v;
+      }
+      shape.lockedAxes.angles = updatedAngles;
+    }
   }
   if (['square', 'rectangle'].includes(shape.kind)) {
     shape.kind = 'pentagon';
@@ -1126,15 +1138,26 @@ function deleteControlPoint(shape, vertexIdx) {
   }
   pushUndoSnapshot();
   shape.pointsPx.splice(vertexIdx, 1);
-  // Remap locked edge indices cleanly
-  if (shape.lockedAxes && shape.lockedAxes.edges) {
-    const updatedEdges = {};
-    for (const [k, v] of Object.entries(shape.lockedAxes.edges)) {
-      const idx = parseInt(k, 10);
-      if (idx < vertexIdx - 1) updatedEdges[idx] = v;
-      else if (idx > vertexIdx) updatedEdges[idx - 1] = v;
+  // Remap locked edge & angle indices cleanly
+  if (shape.lockedAxes) {
+    if (shape.lockedAxes.edges) {
+      const updatedEdges = {};
+      for (const [k, v] of Object.entries(shape.lockedAxes.edges)) {
+        const idx = parseInt(k, 10);
+        if (idx < vertexIdx - 1) updatedEdges[idx] = v;
+        else if (idx > vertexIdx) updatedEdges[idx - 1] = v;
+      }
+      shape.lockedAxes.edges = updatedEdges;
     }
-    shape.lockedAxes.edges = updatedEdges;
+    if (shape.lockedAxes.angles) {
+      const updatedAngles = {};
+      for (const [k, v] of Object.entries(shape.lockedAxes.angles)) {
+        const idx = parseInt(k, 10);
+        if (idx < vertexIdx) updatedAngles[idx] = v;
+        else if (idx > vertexIdx) updatedAngles[idx - 1] = v;
+      }
+      shape.lockedAxes.angles = updatedAngles;
+    }
   }
   if (['square', 'rectangle'].includes(shape.kind) && shape.pointsPx.length !== 4) {
     shape.kind = shape.pointsPx.length === 3 ? 'triangle' : 'polygon';
@@ -1238,7 +1261,7 @@ function setVertexAngleDeg(shape, vIdx, targetDeg) {
 
   pts[iNext] = [cur[0] + Math.cos(targetRad) * l2, cur[1] + Math.sin(targetRad) * l2];
   const locks = ensureLockedAxes(shape);
-  locks.edges[vIdx] = true;
+  locks.angles[vIdx] = targetDeg;
   if (['square', 'rectangle'].includes(shape.kind) && Math.abs(targetDeg - 90) > 1) {
     shape.kind = 'quad';
   }
@@ -1465,16 +1488,27 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles on selected polygon (subtle on smooth dense curves, crisp on polygons)
-        if (isSel && state.activeTool !== 'ruler') {
+        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) even when unselected!
+        const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
+        if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
           scrPts.forEach(([vx, vy], vIdx) => {
-            const isVSel = state.selectedVertexIdx === vIdx;
-            const r = isVSel ? 6.5 : denseCurve ? 3.2 : 5;
-            const fillV = isVSel ? '#C83228' : '#FFFFFF';
+            const hasEditedAngle = angleLocks[vIdx] !== undefined;
+            if (!isSel && !hasEditedAngle) return;
+            const isVSel = isSel && state.selectedVertexIdx === vIdx;
+            const r = hasEditedAngle ? 7 : isVSel ? 6.5 : denseCurve ? 3.2 : 5;
+            const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
+            const strokeV = hasEditedAngle ? '#141414' : '#141414';
             html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="#141414" stroke-width="${denseCurve && !isVSel ? '1.3' : '2'}" />`;
+              fill="${fillV}" stroke="${strokeV}" stroke-width="${hasEditedAngle ? '2.2' : denseCurve && !isVSel ? '1.3' : '2'}" />`;
+            if (hasEditedAngle) {
+              const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
+              html += `<g pointer-events="none">
+                <rect x="${(vx + 8).toFixed(1)}" y="${(vy - 18).toFixed(1)}" width="${Math.max(30, degStr.length * 7 + 8)}" height="16" fill="#E07A00" stroke="#141414" stroke-width="1" />
+                <text x="${(vx + 8 + Math.max(30, degStr.length * 7 + 8) * 0.5).toFixed(1)}" y="${(vy - 6.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
+              </g>`;
+            }
           });
         }
       }
