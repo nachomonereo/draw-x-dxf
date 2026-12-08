@@ -379,8 +379,8 @@ body {
 
 .calib-ref-inline {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--color-accent);
   margin-bottom: 7px;
 }
@@ -468,7 +468,7 @@ body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 335px 1fr;
+  grid-template-columns: 355px 1fr;
   min-height: 0;
 }
 
@@ -833,11 +833,11 @@ body {
 
 .mono-input {
   width: 100%;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border: 1.5px solid var(--color-primary);
   background-color: var(--color-secondary);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--color-primary);
   outline: none;
@@ -856,8 +856,8 @@ body {
   padding: 7px 8px;
   border-radius: var(--radius-none);
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .unit-select {
@@ -894,23 +894,29 @@ body {
 }
 
 .angle-input {
-  width: 68px;
-  padding: 4px 6px;
-  font-size: 12px;
+  width: 80px;
+  padding: 5px 8px;
+  font-size: 16px;
   text-align: right;
 }
 
 .angle-deg {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .va-chips {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 6px;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.va-chips .mini-btn {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 4px;
 }
 
 .canvas-stage-wrapper.pan-mode,
@@ -961,16 +967,16 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11.5px;
-  font-weight: 500;
-  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 5px;
 }
 
 .val-display {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-surface-dark);
-  font-weight: 600;
+  font-size: 15.5px;
+  color: var(--color-primary);
+  font-weight: 700;
 }
 
 input[type="range"] {
@@ -1289,22 +1295,22 @@ input[type="range"] {
 
 .factory-quick-spec {
   background-color: #FFFFFF;
-  border: 1px solid #141414;
-  padding: 8px 10px;
+  border: 1.5px solid #141414;
+  padding: 9px 11px;
   margin-bottom: 10px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
 
 .btn-factory-full {
   width: 100%;
-  padding: 11px 12px;
+  padding: 13px 12px;
   background-color: var(--color-accent);
   color: #FFFFFF;
   border: 1.5px solid #141414;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   display: flex;
@@ -1361,7 +1367,7 @@ input[type="range"] {
 }
 
 .viewport-header h3 {
-  font-size: 12.5px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--color-primary);
 }
@@ -1528,9 +1534,9 @@ input[type="range"] {
   z-index: 45;
   background-color: var(--color-secondary);
   border: 2px solid var(--color-primary);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  padding: 8px 10px;
-  min-width: 220px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  padding: 11px 13px;
+  min-width: 255px;
 }
 
 .qm-head {
@@ -1538,15 +1544,15 @@ input[type="range"] {
   align-items: center;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .qm-close {
   border: none;
   background: transparent;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 700;
   cursor: pointer;
   line-height: 1;
@@ -1555,18 +1561,18 @@ input[type="range"] {
 .qm-body {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .qm-body .mono-input {
-  width: 100px;
-  padding: 4px 7px;
-  font-size: 12px;
+  width: 120px;
+  padding: 6px 9px;
+  font-size: 18px;
 }
 
 .qm-unit {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -1597,12 +1603,12 @@ input[type="range"] {
   position: absolute;
   top: 12px;
   left: 12px;
-  background-color: rgba(255, 255, 255, 0.94);
-  border: 1px solid var(--color-primary);
-  padding: 5px 10px;
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid var(--color-primary);
+  padding: 6px 12px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--color-primary);
   display: flex;
   align-items: center;
@@ -1616,41 +1622,42 @@ input[type="range"] {
 
 .piece-hud {
   position: absolute;
-  bottom: 52px;
+  bottom: 58px;
   left: 12px;
   right: 12px;
   background-color: var(--color-secondary);
-  border: 1.5px solid var(--color-primary);
-  padding: 9px 12px;
+  border: 2px solid var(--color-primary);
+  padding: 10px 14px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   pointer-events: none;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
 .hud-color {
-  width: 12px;
-  height: 32px;
+  width: 14px;
+  height: 38px;
   flex-shrink: 0;
-  border: 1px solid var(--color-primary);
+  border: 1.5px solid var(--color-primary);
 }
 
 #dxfHudTitle {
   display: block;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 #dxfHudDesc {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: #4a4a4a;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #222222;
   margin-top: 2px;
 }
 
-/* ZOOM TOOLBAR (SAME AS WOOD-X) */
+/* ZOOM TOOLBAR */
 .zoom-toolbar-2d {
   position: absolute;
   bottom: 12px;
@@ -1669,9 +1676,9 @@ input[type="range"] {
   background: var(--color-secondary);
   color: var(--color-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 5px 9px;
+  padding: 7px 11px;
   cursor: pointer;
 }
 
@@ -1687,11 +1694,11 @@ input[type="range"] {
 
 .zoom-badge {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 0 10px;
   border-right: 1px solid var(--color-border);
-  min-width: 48px;
+  min-width: 58px;
   text-align: center;
 }
 
@@ -4700,9 +4707,9 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
   const vbX = centerX - vbW * 0.5;
   const vbY = centerSvgY - vbH * 0.5;
 
-  const strokeUnit = Math.max(vbW, vbH) * 0.0022;
-  const fontSize = Math.max(vbW, vbH) * 0.015;
-  const smallFont = fontSize * 0.78;
+  const strokeUnit = Math.max(vbW, vbH) * 0.0024;
+  const fontSize = Math.max(vbW, vbH) * 0.024;
+  const smallFont = fontSize * 0.86;
 
   let html = '';
 
@@ -4796,20 +4803,20 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
           }
         }
       }
-      // Highlight vertices: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with their degree tag!
+      // Highlight vertices: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large degree tag!
       const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
       s.pointsMm.forEach(([vx, vy], vIdx) => {
         const hasEditedAngle = angleLocks[vIdx] !== undefined;
         if (hasEditedAngle) {
-          html += `<circle cx="${vx.toFixed(2)}" cy="${(-vy).toFixed(2)}" r="${(strokeUnit * 3.2).toFixed(2)}"
-            fill="#E07A00" stroke="#141414" stroke-width="${(strokeUnit * 0.9).toFixed(3)}" pointer-events="none" />`;
-          html += `<text x="${(vx + strokeUnit * 4.5).toFixed(2)}" y="${(-vy - strokeUnit * 3.5).toFixed(2)}"
-            font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="#C46600" pointer-events="none">
+          html += `<circle cx="${vx.toFixed(2)}" cy="${(-vy).toFixed(2)}" r="${(strokeUnit * 3.8).toFixed(2)}"
+            fill="#E07A00" stroke="#141414" stroke-width="${(strokeUnit * 1.0).toFixed(3)}" pointer-events="none" />`;
+          html += `<text x="${(vx + strokeUnit * 5.2).toFixed(2)}" y="${(-vy - strokeUnit * 4.0).toFixed(2)}"
+            font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.98).toFixed(2)}" font-weight="700" fill="#B85C00" pointer-events="none">
             ${Number(angleLocks[vIdx]).toFixed(0)}°
           </text>`;
         } else if (isSel) {
-          html += `<rect x="${(vx - strokeUnit * 2.0).toFixed(2)}" y="${(-vy - strokeUnit * 2.0).toFixed(2)}"
-            width="${(strokeUnit * 4.0).toFixed(2)}" height="${(strokeUnit * 4.0).toFixed(2)}"
+          html += `<rect x="${(vx - strokeUnit * 2.2).toFixed(2)}" y="${(-vy - strokeUnit * 2.2).toFixed(2)}"
+            width="${(strokeUnit * 4.4).toFixed(2)}" height="${(strokeUnit * 4.4).toFixed(2)}"
             fill="#141414" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
         }
       });
@@ -4831,12 +4838,12 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
       : `${s.widthMm.toFixed(0)} × ${s.heightMm.toFixed(0)} ${unitSuffix}`;
 
     html += `<g pointer-events="none">
-      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.2).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${(fontSize * 1.15).toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
+      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.25).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(fontSize * 1.35).toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
         ${numStr}
       </text>
-      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 1.0).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.88).toFixed(2)}" font-weight="600" fill="#141414">
+      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 1.05).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.96).toFixed(2)}" font-weight="700" fill="#141414">
         ${dimSummary}
       </text>
     </g>`;
@@ -4883,8 +4890,8 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
             const ly = my + ny * (off * 0.65);
             const isEdgeLocked = Boolean(s.lockedAxes && s.lockedAxes.edges && s.lockedAxes.edges[edge.index]);
             const lblCol = isEdgeLocked ? '#C83228' : dimCol;
-            html += `<text x="${lx.toFixed(2)}" y="${(ly + smallFont * 0.3).toFixed(2)}" text-anchor="middle"
-              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
+            html += `<text x="${lx.toFixed(2)}" y="${(ly + smallFont * 0.35).toFixed(2)}" text-anchor="middle"
+              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.96).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
               ${edge.lengthMm.toFixed(0)}
             </text>`;
           }
@@ -6407,7 +6414,7 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) even when unselected!
+        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large readable angle!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
@@ -6415,24 +6422,24 @@ function renderLeftImageCanvasAndOverlay() {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
             if (!isSel && !hasEditedAngle) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
-            const r = hasEditedAngle ? 7 : isVSel ? 6.5 : denseCurve ? 3.2 : 5;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 3.8 : 6.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
-            const strokeV = hasEditedAngle ? '#141414' : '#141414';
             html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="${strokeV}" stroke-width="${hasEditedAngle ? '2.2' : denseCurve && !isVSel ? '1.3' : '2'}" />`;
+              fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.5' : '2.2'}" />`;
             if (hasEditedAngle) {
               const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
+              const bw = Math.max(42, degStr.length * 9.5 + 12);
               html += `<g pointer-events="none">
-                <rect x="${(vx + 8).toFixed(1)}" y="${(vy - 18).toFixed(1)}" width="${Math.max(30, degStr.length * 7 + 8)}" height="16" fill="#E07A00" stroke="#141414" stroke-width="1" />
-                <text x="${(vx + 8 + Math.max(30, degStr.length * 7 + 8) * 0.5).toFixed(1)}" y="${(vy - 6.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
+                <rect x="${(vx + 10).toFixed(1)}" y="${(vy - 24).toFixed(1)}" width="${bw.toFixed(1)}" height="23" fill="#E07A00" stroke="#141414" stroke-width="1.4" />
+                <text x="${(vx + 10 + bw * 0.5).toFixed(1)}" y="${(vy - 8).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
               </g>`;
             }
           });
         }
       }
 
-      // Minimal number badge (1, 2, 3...)
+      // Large clear number badge (1, 2, 3...)
       const hasCenteredHole =
         !s.isHole &&
         activeShapes.some(
@@ -6444,14 +6451,14 @@ function renderLeftImageCanvasAndOverlay() {
       let labelImgY = s.centroidPx[1];
       if (hasCenteredHole && !s.circlePx) {
         const minY = Math.min(...s.pointsPx.map((p) => p[1]));
-        labelImgY = minY + 34;
+        labelImgY = minY + 38;
       }
       const [scx, scy] = imgToScreen(labelImgX, labelImgY);
       const badgeTxt = String(s.index);
-      const badgeW = Math.max(24, badgeTxt.length * 8 + 12);
+      const badgeW = Math.max(32, badgeTxt.length * 11 + 14);
       html += `<g pointer-events="none">
-        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 10).toFixed(1)}" width="${badgeW.toFixed(1)}" height="20" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.94)'}" stroke="#141414" stroke-width="1.2" />
-        <text x="${scx.toFixed(1)}" y="${(scy + 3.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
+        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 14).toFixed(1)}" width="${badgeW.toFixed(1)}" height="28" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.96)'}" stroke="#141414" stroke-width="1.6" />
+        <text x="${scx.toFixed(1)}" y="${(scy + 5.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
           ${badgeTxt}
         </text>
       </g>`;
@@ -6496,14 +6503,14 @@ function renderLeftImageCanvasAndOverlay() {
 }
 
 function renderMeasurePillSvg(x, y, text, shapeId, edgeIdx, isRef) {
-  const w = Math.max(58, text.length * 7.2 + 14);
+  const w = Math.max(76, text.length * 9.6 + 18);
   const bg = isRef ? '#C83228' : '#FFFFFF';
   const fg = isRef ? '#FFFFFF' : '#141414';
   return `<g class="svg-measure-pill" data-pill-shape="${shapeId}" data-pill-edge="${edgeIdx}">
-    <rect x="${(x - w * 0.5).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${w.toFixed(1)}" height="20"
-      fill="${bg}" stroke="#141414" stroke-width="1.3" />
-    <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle"
-      font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="${fg}">${text}</text>
+    <rect x="${(x - w * 0.5).toFixed(1)}" y="${(y - 14).toFixed(1)}" width="${w.toFixed(1)}" height="28"
+      fill="${bg}" stroke="#141414" stroke-width="1.6" />
+    <text x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}" text-anchor="middle"
+      font-family="JetBrains Mono, monospace" font-size="14" font-weight="700" fill="${fg}">${text}</text>
   </g>`;
 }
 

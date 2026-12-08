@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=7';
+} from './vision.js?v=8';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=7';
+} from './dxf.js?v=8';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -1488,7 +1488,7 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) even when unselected!
+        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large readable angle!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
@@ -1496,24 +1496,24 @@ function renderLeftImageCanvasAndOverlay() {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
             if (!isSel && !hasEditedAngle) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
-            const r = hasEditedAngle ? 7 : isVSel ? 6.5 : denseCurve ? 3.2 : 5;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 3.8 : 6.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
-            const strokeV = hasEditedAngle ? '#141414' : '#141414';
             html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="${strokeV}" stroke-width="${hasEditedAngle ? '2.2' : denseCurve && !isVSel ? '1.3' : '2'}" />`;
+              fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.5' : '2.2'}" />`;
             if (hasEditedAngle) {
               const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
+              const bw = Math.max(42, degStr.length * 9.5 + 12);
               html += `<g pointer-events="none">
-                <rect x="${(vx + 8).toFixed(1)}" y="${(vy - 18).toFixed(1)}" width="${Math.max(30, degStr.length * 7 + 8)}" height="16" fill="#E07A00" stroke="#141414" stroke-width="1" />
-                <text x="${(vx + 8 + Math.max(30, degStr.length * 7 + 8) * 0.5).toFixed(1)}" y="${(vy - 6.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
+                <rect x="${(vx + 10).toFixed(1)}" y="${(vy - 24).toFixed(1)}" width="${bw.toFixed(1)}" height="23" fill="#E07A00" stroke="#141414" stroke-width="1.4" />
+                <text x="${(vx + 10 + bw * 0.5).toFixed(1)}" y="${(vy - 8).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
               </g>`;
             }
           });
         }
       }
 
-      // Minimal number badge (1, 2, 3...)
+      // Large clear number badge (1, 2, 3...)
       const hasCenteredHole =
         !s.isHole &&
         activeShapes.some(
@@ -1525,14 +1525,14 @@ function renderLeftImageCanvasAndOverlay() {
       let labelImgY = s.centroidPx[1];
       if (hasCenteredHole && !s.circlePx) {
         const minY = Math.min(...s.pointsPx.map((p) => p[1]));
-        labelImgY = minY + 34;
+        labelImgY = minY + 38;
       }
       const [scx, scy] = imgToScreen(labelImgX, labelImgY);
       const badgeTxt = String(s.index);
-      const badgeW = Math.max(24, badgeTxt.length * 8 + 12);
+      const badgeW = Math.max(32, badgeTxt.length * 11 + 14);
       html += `<g pointer-events="none">
-        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 10).toFixed(1)}" width="${badgeW.toFixed(1)}" height="20" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.94)'}" stroke="#141414" stroke-width="1.2" />
-        <text x="${scx.toFixed(1)}" y="${(scy + 3.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
+        <rect x="${(scx - badgeW * 0.5).toFixed(1)}" y="${(scy - 14).toFixed(1)}" width="${badgeW.toFixed(1)}" height="28" fill="${isSel ? '#141414' : 'rgba(255,255,255,0.96)'}" stroke="#141414" stroke-width="1.6" />
+        <text x="${scx.toFixed(1)}" y="${(scy + 5.5).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700" fill="${isSel ? '#FFFFFF' : '#141414'}">
           ${badgeTxt}
         </text>
       </g>`;
@@ -1577,14 +1577,14 @@ function renderLeftImageCanvasAndOverlay() {
 }
 
 function renderMeasurePillSvg(x, y, text, shapeId, edgeIdx, isRef) {
-  const w = Math.max(58, text.length * 7.2 + 14);
+  const w = Math.max(76, text.length * 9.6 + 18);
   const bg = isRef ? '#C83228' : '#FFFFFF';
   const fg = isRef ? '#FFFFFF' : '#141414';
   return `<g class="svg-measure-pill" data-pill-shape="${shapeId}" data-pill-edge="${edgeIdx}">
-    <rect x="${(x - w * 0.5).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${w.toFixed(1)}" height="20"
-      fill="${bg}" stroke="#141414" stroke-width="1.3" />
-    <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle"
-      font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="${fg}">${text}</text>
+    <rect x="${(x - w * 0.5).toFixed(1)}" y="${(y - 14).toFixed(1)}" width="${w.toFixed(1)}" height="28"
+      fill="${bg}" stroke="#141414" stroke-width="1.6" />
+    <text x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}" text-anchor="middle"
+      font-family="JetBrains Mono, monospace" font-size="14" font-weight="700" fill="${fg}">${text}</text>
   </g>`;
 }
 

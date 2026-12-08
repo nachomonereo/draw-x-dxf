@@ -369,8 +369,8 @@ body {
 
 .calib-ref-inline {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--color-accent);
   margin-bottom: 7px;
 }
@@ -458,7 +458,7 @@ body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 335px 1fr;
+  grid-template-columns: 355px 1fr;
   min-height: 0;
 }
 
@@ -823,11 +823,11 @@ body {
 
 .mono-input {
   width: 100%;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border: 1.5px solid var(--color-primary);
   background-color: var(--color-secondary);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--color-primary);
   outline: none;
@@ -846,8 +846,8 @@ body {
   padding: 7px 8px;
   border-radius: var(--radius-none);
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .unit-select {
@@ -884,23 +884,29 @@ body {
 }
 
 .angle-input {
-  width: 68px;
-  padding: 4px 6px;
-  font-size: 12px;
+  width: 80px;
+  padding: 5px 8px;
+  font-size: 16px;
   text-align: right;
 }
 
 .angle-deg {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .va-chips {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 6px;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.va-chips .mini-btn {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 4px;
 }
 
 .canvas-stage-wrapper.pan-mode,
@@ -951,16 +957,16 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11.5px;
-  font-weight: 500;
-  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 5px;
 }
 
 .val-display {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-surface-dark);
-  font-weight: 600;
+  font-size: 15.5px;
+  color: var(--color-primary);
+  font-weight: 700;
 }
 
 input[type="range"] {
@@ -1279,22 +1285,22 @@ input[type="range"] {
 
 .factory-quick-spec {
   background-color: #FFFFFF;
-  border: 1px solid #141414;
-  padding: 8px 10px;
+  border: 1.5px solid #141414;
+  padding: 9px 11px;
   margin-bottom: 10px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
 
 .btn-factory-full {
   width: 100%;
-  padding: 11px 12px;
+  padding: 13px 12px;
   background-color: var(--color-accent);
   color: #FFFFFF;
   border: 1.5px solid #141414;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   display: flex;
@@ -1351,7 +1357,7 @@ input[type="range"] {
 }
 
 .viewport-header h3 {
-  font-size: 12.5px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--color-primary);
 }
@@ -1518,9 +1524,9 @@ input[type="range"] {
   z-index: 45;
   background-color: var(--color-secondary);
   border: 2px solid var(--color-primary);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  padding: 8px 10px;
-  min-width: 220px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  padding: 11px 13px;
+  min-width: 255px;
 }
 
 .qm-head {
@@ -1528,15 +1534,15 @@ input[type="range"] {
   align-items: center;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .qm-close {
   border: none;
   background: transparent;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 700;
   cursor: pointer;
   line-height: 1;
@@ -1545,18 +1551,18 @@ input[type="range"] {
 .qm-body {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .qm-body .mono-input {
-  width: 100px;
-  padding: 4px 7px;
-  font-size: 12px;
+  width: 120px;
+  padding: 6px 9px;
+  font-size: 18px;
 }
 
 .qm-unit {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -1587,12 +1593,12 @@ input[type="range"] {
   position: absolute;
   top: 12px;
   left: 12px;
-  background-color: rgba(255, 255, 255, 0.94);
-  border: 1px solid var(--color-primary);
-  padding: 5px 10px;
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid var(--color-primary);
+  padding: 6px 12px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--color-primary);
   display: flex;
   align-items: center;
@@ -1606,41 +1612,42 @@ input[type="range"] {
 
 .piece-hud {
   position: absolute;
-  bottom: 52px;
+  bottom: 58px;
   left: 12px;
   right: 12px;
   background-color: var(--color-secondary);
-  border: 1.5px solid var(--color-primary);
-  padding: 9px 12px;
+  border: 2px solid var(--color-primary);
+  padding: 10px 14px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   pointer-events: none;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
 .hud-color {
-  width: 12px;
-  height: 32px;
+  width: 14px;
+  height: 38px;
   flex-shrink: 0;
-  border: 1px solid var(--color-primary);
+  border: 1.5px solid var(--color-primary);
 }
 
 #dxfHudTitle {
   display: block;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 #dxfHudDesc {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: #4a4a4a;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #222222;
   margin-top: 2px;
 }
 
-/* ZOOM TOOLBAR (SAME AS WOOD-X) */
+/* ZOOM TOOLBAR */
 .zoom-toolbar-2d {
   position: absolute;
   bottom: 12px;
@@ -1659,9 +1666,9 @@ input[type="range"] {
   background: var(--color-secondary);
   color: var(--color-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 5px 9px;
+  padding: 7px 11px;
   cursor: pointer;
 }
 
@@ -1677,11 +1684,11 @@ input[type="range"] {
 
 .zoom-badge {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 0 10px;
   border-right: 1px solid var(--color-border);
-  min-width: 48px;
+  min-width: 58px;
   text-align: center;
 }
 

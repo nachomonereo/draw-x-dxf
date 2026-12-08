@@ -526,9 +526,9 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
   const vbX = centerX - vbW * 0.5;
   const vbY = centerSvgY - vbH * 0.5;
 
-  const strokeUnit = Math.max(vbW, vbH) * 0.0022;
-  const fontSize = Math.max(vbW, vbH) * 0.015;
-  const smallFont = fontSize * 0.78;
+  const strokeUnit = Math.max(vbW, vbH) * 0.0024;
+  const fontSize = Math.max(vbW, vbH) * 0.024;
+  const smallFont = fontSize * 0.86;
 
   let html = '';
 
@@ -622,20 +622,20 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
           }
         }
       }
-      // Highlight vertices: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with their degree tag!
+      // Highlight vertices: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large degree tag!
       const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
       s.pointsMm.forEach(([vx, vy], vIdx) => {
         const hasEditedAngle = angleLocks[vIdx] !== undefined;
         if (hasEditedAngle) {
-          html += `<circle cx="${vx.toFixed(2)}" cy="${(-vy).toFixed(2)}" r="${(strokeUnit * 3.2).toFixed(2)}"
-            fill="#E07A00" stroke="#141414" stroke-width="${(strokeUnit * 0.9).toFixed(3)}" pointer-events="none" />`;
-          html += `<text x="${(vx + strokeUnit * 4.5).toFixed(2)}" y="${(-vy - strokeUnit * 3.5).toFixed(2)}"
-            font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="#C46600" pointer-events="none">
+          html += `<circle cx="${vx.toFixed(2)}" cy="${(-vy).toFixed(2)}" r="${(strokeUnit * 3.8).toFixed(2)}"
+            fill="#E07A00" stroke="#141414" stroke-width="${(strokeUnit * 1.0).toFixed(3)}" pointer-events="none" />`;
+          html += `<text x="${(vx + strokeUnit * 5.2).toFixed(2)}" y="${(-vy - strokeUnit * 4.0).toFixed(2)}"
+            font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.98).toFixed(2)}" font-weight="700" fill="#B85C00" pointer-events="none">
             ${Number(angleLocks[vIdx]).toFixed(0)}°
           </text>`;
         } else if (isSel) {
-          html += `<rect x="${(vx - strokeUnit * 2.0).toFixed(2)}" y="${(-vy - strokeUnit * 2.0).toFixed(2)}"
-            width="${(strokeUnit * 4.0).toFixed(2)}" height="${(strokeUnit * 4.0).toFixed(2)}"
+          html += `<rect x="${(vx - strokeUnit * 2.2).toFixed(2)}" y="${(-vy - strokeUnit * 2.2).toFixed(2)}"
+            width="${(strokeUnit * 4.4).toFixed(2)}" height="${(strokeUnit * 4.4).toFixed(2)}"
             fill="#141414" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" pointer-events="none" />`;
         }
       });
@@ -657,12 +657,12 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
       : `${s.widthMm.toFixed(0)} × ${s.heightMm.toFixed(0)} ${unitSuffix}`;
 
     html += `<g pointer-events="none">
-      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.2).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${(fontSize * 1.15).toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
+      <text x="${cx.toFixed(2)}" y="${(svgCy - smallFont * 0.25).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(fontSize * 1.35).toFixed(2)}" font-weight="700" fill="${isSel ? '#141414' : strokeCol}">
         ${numStr}
       </text>
-      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 1.0).toFixed(2)}" text-anchor="middle"
-        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.88).toFixed(2)}" font-weight="600" fill="#141414">
+      <text x="${cx.toFixed(2)}" y="${(svgCy + smallFont * 1.05).toFixed(2)}" text-anchor="middle"
+        font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.96).toFixed(2)}" font-weight="700" fill="#141414">
         ${dimSummary}
       </text>
     </g>`;
@@ -709,8 +709,8 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
             const ly = my + ny * (off * 0.65);
             const isEdgeLocked = Boolean(s.lockedAxes && s.lockedAxes.edges && s.lockedAxes.edges[edge.index]);
             const lblCol = isEdgeLocked ? '#C83228' : dimCol;
-            html += `<text x="${lx.toFixed(2)}" y="${(ly + smallFont * 0.3).toFixed(2)}" text-anchor="middle"
-              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.82).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
+            html += `<text x="${lx.toFixed(2)}" y="${(ly + smallFont * 0.35).toFixed(2)}" text-anchor="middle"
+              font-family="JetBrains Mono, monospace" font-size="${(smallFont * 0.96).toFixed(2)}" font-weight="700" fill="${lblCol}" pointer-events="none">
               ${edge.lengthMm.toFixed(0)}
             </text>`;
           }
