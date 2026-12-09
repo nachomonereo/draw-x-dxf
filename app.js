@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=19';
+} from './vision.js?v=20';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=19';
+} from './dxf.js?v=20';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -1436,7 +1436,8 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const pad = cw <= 900 ? 8 : 32;
+  const isPhoneUi = cw <= 980 || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const pad = isPhoneUi ? 8 : 32;
   const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
@@ -2871,7 +2872,8 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     const ch = els.imageStageWrapper.clientHeight || 500;
     const iw = state.workingCanvas.width;
     const ih = state.workingCanvas.height;
-    const pad = cw <= 900 ? 8 : 32;
+    const isPhoneUi = cw <= 980 || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const pad = isPhoneUi ? 8 : 32;
     const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
     const newScale = fitScale * newZoom;
 

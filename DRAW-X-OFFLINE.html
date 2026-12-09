@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#141414" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>DRAW-X — Drawing to DXF</title>
@@ -2074,7 +2077,7 @@ input[type="range"] {
   }
 }
 
-@media (max-width: 1100px) and (min-width: 901px) {
+@media (max-width: 1100px) and (min-width: 981px) and (hover: hover) {
   .step-nav {
     padding: 0 8px;
     gap: 4px;
@@ -2085,13 +2088,13 @@ input[type="range"] {
 }
 
 /* ============================================================================
-   ULTRA-MINIMAL FULL-SCREEN PHONE WORKSPACE (<= 900px)
-   - Drawing + CAD Output occupy 100% of the screen in ONE unified canvas
+   ULTRA-MINIMAL FULL-SCREEN PHONE WORKSPACE (<= 980px OR ANY TOUCH DEVICE)
+   - NEVER split view on phone: Drawing + CAD Output occupy 100% of ONE unified screen
    - Floating left dot ("bolita") toggles Photo + Output vs Clean CAD Output
    - Slim bottom bar: FOTO (camera/upload) + ENVIAR .DXF (WhatsApp/share) + Download + Settings
    - All settings completely hidden in slide-up bottom sheet
    ============================================================================ */
-@media (max-width: 900px) {
+@media (max-width: 980px), (hover: none) and (pointer: coarse) {
   body {
     height: 100dvh;
     min-height: 100dvh;
@@ -7345,7 +7348,8 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const pad = cw <= 900 ? 8 : 32;
+  const isPhoneUi = cw <= 980 || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const pad = isPhoneUi ? 8 : 32;
   const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
@@ -8780,7 +8784,8 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     const ch = els.imageStageWrapper.clientHeight || 500;
     const iw = state.workingCanvas.width;
     const ih = state.workingCanvas.height;
-    const pad = cw <= 900 ? 8 : 32;
+    const isPhoneUi = cw <= 980 || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const pad = isPhoneUi ? 8 : 32;
     const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
     const newScale = fitScale * newZoom;
 
