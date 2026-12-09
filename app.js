@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=10';
+} from './vision.js?v=11';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=10';
+} from './dxf.js?v=11';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -353,7 +353,7 @@ const state = {
   detectionMode: 'sketch',
   sensitivity: 14,
   closing: 2,
-  minCurveAngleDeg: 14,
+  minCurveAngleDeg: 10,
   minAreaPct: 0.35,
   rectify90: true,
   autoCircle: true,
@@ -1504,7 +1504,7 @@ function renderLeftImageCanvasAndOverlay() {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
             if (!isSel && !hasEditedAngle) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
-            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 3.8 : 6.5;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 4.8 : 6.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
             html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
               cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
@@ -2229,7 +2229,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.detectionMode = 'sketch';
   state.sensitivity = 14;
   state.closing = 2;
-  state.minCurveAngleDeg = 14;
+  state.minCurveAngleDeg = 10;
   state.minAreaPct = 0.35;
   state.rectify90 = true;
   state.autoCircle = true;
@@ -2242,8 +2242,8 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.valSensitivity.textContent = '14';
   els.sliderClosing.value = '2';
   els.valClosing.textContent = '2 px';
-  els.sliderMinAngle.value = '14';
-  els.valMinAngle.textContent = '14°';
+  els.sliderMinAngle.value = '10';
+  els.valMinAngle.textContent = '10°';
   els.sliderMinArea.value = '0.35';
   els.valMinArea.textContent = '0.35%';
   els.chkAutoLevel.checked = true;

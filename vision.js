@@ -883,11 +883,12 @@ function chaikinSmoothClosed(pts, iterations = 2) {
   return cur;
 }
 
-function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false) {
+function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx = Infinity) {
   if (spanPts.length <= 2) return spanPts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const out = [spanPts[0]];
   let accAngle = 0;
+  let accLen = 0;
   let prevDir = null;
 
   const limit = closed ? spanPts.length : spanPts.length - 1;
@@ -897,18 +898,20 @@ function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false) {
     const c = spanPts[(i + 1) % spanPts.length];
     const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-    if (l1 < 0.4 || l2 < 0.4) continue;
+    if (l1 < 0.35 || l2 < 0.35) continue;
 
     const dir1 = prevDir !== null ? prevDir : Math.atan2(b[1] - a[1], b[0] - a[0]);
     const dir2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
     let dTheta = Math.abs(dir2 - dir1);
     if (dTheta > Math.PI) dTheta = 2 * Math.PI - dTheta;
     accAngle += (dTheta * 180) / Math.PI;
+    accLen += l1;
     prevDir = dir2;
 
-    if (accAngle >= threshold) {
+    if (accAngle >= threshold || accLen >= maxSegLenPx) {
       out.push(b);
       accAngle = 0;
+      accLen = 0;
     }
   }
 
@@ -918,48 +921,94 @@ function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false) {
   return out;
 }
 
+// Compute macroscopic turn angle at vertex i by walking ~lookDist px backward & forward along the contour
+function computeMacroTurnDeg(pts, idx, lookDist) {
+  const n = pts.length;
+  const cur = pts[idx];
+
+  let backPt = pts[(idx - 1 + n) % n];
+  let dBack = 0;
+  for (let step = 1; step < n; step++) {
+    const pA = pts[(idx - step + 1 + n) % n];
+    const pB = pts[(idx - step + n) % n];
+    dBack += Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    backPt = pB;
+    if (dBack >= lookDist) break;
+  }
+
+  let fwdPt = pts[(idx + 1) % n];
+  let dFwd = 0;
+  for (let step = 1; step < n; step++) {
+    const pA = pts[(idx + step - 1) % n];
+    const pB = pts[(idx + step) % n];
+    dFwd += Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    fwdPt = pB;
+    if (dFwd >= lookDist) break;
+  }
+
+  const v1x = cur[0] - backPt[0];
+  const v1y = cur[1] - backPt[1];
+  const v2x = fwdPt[0] - cur[0];
+  const v2y = fwdPt[1] - cur[1];
+  const l1 = Math.hypot(v1x, v1y);
+  const l2 = Math.hypot(v2x, v2y);
+  if (l1 < 2 || l2 < 2) return 0;
+  const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+  return (Math.acos(cosT) * 180) / Math.PI;
+}
+
 function simplifyByMinAngle(pts, minAngleDeg) {
   if (pts.length <= 3) return pts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const perim = polygonPerimeter(pts);
   const minCornerSeg = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 2.5;
+  const lookDist = Math.max(12, Math.min(28, perim * 0.032));
 
-  // Step 1: Identify true sharp corners (exterior turn >= 42° over local chord)
+  // Step 1: Identify true macroscopic sharp corners (turn >= 46° over ~lookDist neighborhood, local peak only!)
   const n = pts.length;
+  const turnAt = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    turnAt[i] = computeMacroTurnDeg(pts, i, lookDist);
+  }
   const sharpIndices = [];
   for (let i = 0; i < n; i++) {
-    const prev = pts[(i - 1 + n) % n];
-    const cur = pts[i];
-    const next = pts[(i + 1) % n];
-    const v1x = cur[0] - prev[0];
-    const v1y = cur[1] - prev[1];
-    const v2x = next[0] - cur[0];
-    const v2y = next[1] - cur[1];
-    const l1 = Math.hypot(v1x, v1y);
-    const l2 = Math.hypot(v2x, v2y);
-    if (l1 < 1.2 || l2 < 1.2) continue;
-    const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
-    const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
-    if (turnDeg >= 40) {
+    if (turnAt[i] < 46) continue;
+    const prevT = turnAt[(i - 1 + n) % n];
+    const nextT = turnAt[(i + 1) % n];
+    if (turnAt[i] >= prevT && turnAt[i] > nextT - 0.5) {
+      // Avoid clustering two sharp corners closer than lookDist * 0.7
+      if (sharpIndices.length > 0) {
+        const lastPt = pts[sharpIndices[sharpIndices.length - 1]];
+        if (Math.hypot(pts[i][0] - lastPt[0], pts[i][1] - lastPt[1]) < lookDist * 0.7) {
+          if (turnAt[i] > turnAt[sharpIndices[sharpIndices.length - 1]]) {
+            sharpIndices[sharpIndices.length - 1] = i;
+          }
+          continue;
+        }
+      }
       sharpIndices.push(i);
     }
   }
 
-  // Case A: Smooth closed curve (e.g. circle, oval, kidney/organic loop — NO sharp corners!)
+  // Curve sampling step: tighter angle (~0.62x) & generous point spacing so curves stay silky & true to the drawing!
+  const curveAngleStep = Math.max(2, threshold * 0.62);
+  const maxCurveSegLen = Math.max(18, Math.min(60, perim / 24));
+
+  // Case A: Smooth closed curve (circle, oval, organic/freeform loop — NO sharp corners!)
   if (sharpIndices.length === 0) {
-    const smooth = chaikinSmoothClosed(pts, 2);
-    const sampled = sampleSpanByTurnAngle(smooth, threshold, true);
-    return sampled.length >= 4 ? sampled : smooth;
+    const smooth = chaikinSmoothClosed(pts, 3);
+    const sampled = sampleSpanByTurnAngle(smooth, curveAngleStep, true, maxCurveSegLen);
+    return sampled.length >= 6 ? sampled : smooth;
   }
 
-  // Case B: Shape has sharp corners (e.g. square, pentagon, D-shape/arch with straight + curved spans!)
+  // Case B: Shape with sharp corners (straight sides AND/OR curved arcs like arched windows, curved panels, D-shapes!)
   const result = [];
+  let hasAnyCurvedSpan = false;
   const k = sharpIndices.length;
   for (let s = 0; s < k; s++) {
     const startIdx = sharpIndices[s];
     const endIdx = sharpIndices[(s + 1) % k];
 
-    // Extract open span from startIdx -> endIdx
     const span = [];
     let idx = startIdx;
     for (let guard = 0; guard <= n; guard++) {
@@ -968,7 +1017,6 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       idx = (idx + 1) % n;
     }
 
-    // Check if span is straight or genuinely curved (max deviation from chord start->end)
     const startPt = span[0];
     const endPt = span[span.length - 1];
     const chordLen = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
@@ -978,19 +1026,20 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       if (d > maxDev) maxDev = d;
     }
 
-    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(3.5, chordLen * 0.045);
+    // Even a gentle curve (> 1.8% bow over chord, or > 2.4 px) is preserved with rich smooth control points!
+    const isCurvedSpan = span.length >= 3 && maxDev > Math.max(2.4, chordLen * 0.018);
     let processedSpan;
     if (isCurvedSpan) {
-      // Smooth curved arc between sharp corners (like an arched top or rounded side) and sample by minAngleDeg!
-      const smoothed = chaikinSmoothOpen(span, 2);
-      processedSpan = sampleSpanByTurnAngle(smoothed, threshold, false);
+      hasAnyCurvedSpan = true;
+      const smoothed = chaikinSmoothOpen(span, 3);
+      const spanMaxLen = Math.max(16, Math.min(48, chordLen / 8));
+      processedSpan = sampleSpanByTurnAngle(smoothed, curveAngleStep, false, spanMaxLen);
     } else {
-      // Straight span between sharp corners (merge tiny marker jitter along straight lines)
-      const eps = Math.max(2.0, chordLen * 0.025 * Math.min(2, threshold / 12));
+      // Straight span between sharp corners (clean straight line without marker jitter)
+      const eps = Math.max(2.0, chordLen * 0.022 * Math.min(1.8, threshold / 12));
       processedSpan = rdpOpen(span, eps);
     }
 
-    // Append all except the last vertex (which is the start of the next span)
     for (let j = 0; j < processedSpan.length - 1; j++) {
       result.push(processedSpan[j]);
     }
@@ -998,8 +1047,8 @@ function simplifyByMinAngle(pts, minAngleDeg) {
 
   let kept = result.length >= 3 ? result : pts.slice();
 
-  // Final cleanup: merge tiny marker-corner micro-bevels (< minCornerSeg) on polygonal shapes only
-  if (kept.length <= 12) {
+  // Only prune tiny corner micro-bevels on purely straight polygonal shapes (NEVER strip control points from curves!)
+  if (!hasAnyCurvedSpan && kept.length <= 12) {
     for (let pass = 0; pass < 3; pass++) {
       if (kept.length <= 3) break;
       const pruned = [];
@@ -1031,7 +1080,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
 }
 
 function classifyAndRectifyContour(rawPts, options) {
-  const { minCurveAngleDeg = 14, rectify90 = true, autoCircle = true, autoLevel = true, expandHalfStrokePx } = options;
+  const { minCurveAngleDeg = 10, rectify90 = true, autoCircle = true, autoLevel = true, expandHalfStrokePx } = options;
   const area = polygonArea(rawPts);
   const hull = convexHull(rawPts);
   const hullPerim = polygonPerimeter(hull);
@@ -1039,8 +1088,8 @@ function classifyAndRectifyContour(rawPts, options) {
   const centroid = polygonCentroid(rawPts);
   const obb = computeMinimumOBB(rawPts);
 
-  // 1. Gentle RDP removes 1-pixel grid staircase while preserving smooth arcs & sharp corners
-  const baseEps = Math.max(1.2, Math.min(3.2, perim * 0.0028));
+  // 1. Fine RDP removes 1-pixel staircase while preserving even gentle curves & sharp corners
+  const baseEps = Math.max(0.85, Math.min(2.0, perim * 0.0016));
   const rdpPts = rdpClosed(rawPts, baseEps);
   let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg);
 
