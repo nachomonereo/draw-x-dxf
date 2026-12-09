@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <!-- MINIMAL SWISS TOPBAR -->
@@ -52,8 +52,8 @@
       <button type="button" class="btn-secondary desktop-only-btn" id="btnToggleAdvanced">
         <span data-i18n="btnAdvanced">AJUSTES</span>
       </button>
-      <button type="button" class="btn-share desktop-only-btn" id="btnTopShareDxf" title="Compartir .DXF (WhatsApp / Email)">
-        <span data-i18n="btnShareDxf">COMPARTIR</span>
+      <button type="button" class="btn-share desktop-only-btn" id="btnTopShareDxf" title="Share / Export .DXF">
+        <span data-i18n="btnShareDxf">SHARE</span>
       </button>
       <button type="button" class="btn-factory desktop-only-btn" id="btnTopDownloadDxf">
         <span data-i18n="btnDownloadDxf">DESCARGAR .DXF</span>
@@ -287,7 +287,7 @@
           <span data-i18n="btnDownloadDxfFull">DESCARGAR .DXF</span>
         </button>
         <button type="button" class="btn-share-full" id="btnSidebarShareDxf">
-          <span data-i18n="btnShareDxfFull">COMPARTIR .DXF (WHATSAPP)</span>
+          <span data-i18n="btnShareDxfFull">SHARE</span>
         </button>
       </div>
     </aside>
@@ -448,7 +448,7 @@
       </div>
     </section>
 
-    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + SHARE/DOWNLOAD DXF + SETTINGS -->
+    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + EXPORTAR/COMPARTIR + SETTINGS -->
     <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones móvil">
       <button type="button" class="mob-hero-btn mob-upload-btn" id="btnMobUpload">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
@@ -466,15 +466,7 @@
           <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
           <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
         </svg>
-        <span data-i18n="mobBtnShare">ENVIAR .DXF</span>
-      </button>
-
-      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload" aria-label="Descargar DXF" title="Descargar .DXF">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
-          <path d="M12 4v12" />
-          <polyline points="6 10 12 16 18 10" />
-          <path d="M4 20h16" />
-        </svg>
+        <span data-i18n="mobBtnShare">SHARE</span>
       </button>
 
       <button type="button" class="mob-hero-btn mob-settings-btn" id="btnMobSettings" aria-label="Ajustes">
@@ -591,9 +583,72 @@
     </div>
   </div>
 
+  <!-- EXPORT & SHARE DESTINATION CHOOSER MODAL (GENERIC SHARE TO APP OR SAVE TO DEVICE) -->
+  <div id="exportShareModal" class="shop-modal-backdrop export-sheet-backdrop" hidden>
+    <div class="export-sheet-card" role="dialog" aria-labelledby="exportSheetTitle">
+      <div class="export-sheet-header">
+        <div>
+          <strong id="exportSheetTitle" data-i18n="expModalTitle">SHARE / EXPORT .DXF</strong>
+          <small id="exportSheetFilename" class="export-sheet-file">draw-x.dxf</small>
+        </div>
+        <button type="button" class="mob-sheet-close" id="btnCloseExportModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="export-dest-list">
+        <!-- 1. SHARE TO ANY APP (NATIVE SYSTEM SHARE PICKER) -->
+        <button type="button" class="export-dest-btn dest-apps" id="btnExpShareApp">
+          <span class="dest-icon">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+              <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expOtherAppsTitle">ENVIAR A UNA APLICACIÓN...</strong>
+            <small data-i18n="expOtherAppsSub">Elegir aplicación del dispositivo para compartir</small>
+          </span>
+        </button>
+
+        <!-- 2. SAVE .DXF TO DEVICE / CHOOSE FOLDER -->
+        <button type="button" class="export-dest-btn dest-save" id="btnExpSaveDxf">
+          <span class="dest-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expSaveDxfTitle">GUARDAR ARCHIVO .DXF</strong>
+            <small data-i18n="expSaveDxfSub">Elegir carpeta o guardar en Archivos / Descargas</small>
+          </span>
+        </button>
+
+        <!-- 3. SAVE / VIEW PDF TECHNICAL PLAN -->
+        <button type="button" class="export-dest-btn dest-secondary" id="btnExpPdf">
+          <span class="dest-icon">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="16" y2="17" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expPdfTitle">GUARDAR PLANO .PDF</strong>
+            <small data-i18n="expPdfSub">Plano técnico acotado listo para imprimir o PDF</small>
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
   <div id="toastBanner" class="toast-banner" hidden></div>
 
-  <script type="module" src="app.js?v=20"></script>
+  <script type="module" src="app.js?v=21"></script>
 </body>
 </html>

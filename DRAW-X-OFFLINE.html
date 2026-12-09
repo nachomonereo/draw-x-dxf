@@ -2071,6 +2071,168 @@ input[type="range"] {
   }
 }
 
+/* EXPORT & SHARE DESTINATION SHEET (DESKTOP CENTERED + PHONE BOTTOM SHEET) */
+.export-sheet-backdrop {
+  z-index: 1050;
+}
+
+.export-sheet-card {
+  width: 440px;
+  max-width: 100%;
+  background-color: var(--color-secondary);
+  border: 2.5px solid var(--color-primary);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.export-sheet-header {
+  background-color: var(--color-primary);
+  color: var(--color-secondary);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.export-sheet-header strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+
+.export-sheet-file {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #C7C2B8;
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.export-dest-list {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background-color: var(--color-tertiary);
+}
+
+.export-dest-btn {
+  width: 100%;
+  border: 2px solid var(--color-primary);
+  background-color: var(--color-secondary);
+  color: var(--color-primary);
+  padding: 11px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 110ms ease, background-color 140ms ease;
+}
+
+.export-dest-btn:active {
+  transform: translateY(1px);
+}
+
+.export-dest-btn .dest-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-tertiary);
+  color: var(--color-primary);
+}
+
+.export-dest-btn .dest-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.export-dest-btn .dest-text strong {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.export-dest-btn .dest-text small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #4A4A4A;
+  line-height: 1.3;
+}
+
+.export-dest-btn.dest-whatsapp {
+  background-color: #1F7A4C;
+  color: #FFFFFF;
+}
+
+.export-dest-btn.dest-whatsapp .dest-icon {
+  background-color: #FFFFFF;
+  color: #1F7A4C;
+}
+
+.export-dest-btn.dest-whatsapp .dest-text small {
+  color: #E7F6EE;
+}
+
+.export-dest-btn.dest-save {
+  background-color: var(--color-accent);
+  color: #FFFFFF;
+}
+
+.export-dest-btn.dest-save .dest-icon {
+  background-color: #FFFFFF;
+  color: var(--color-accent);
+}
+
+.export-dest-btn.dest-save .dest-text small {
+  color: #FCE9E7;
+}
+
+.export-dest-btn.dest-apps {
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.export-dest-btn.dest-apps .dest-icon {
+  background-color: #FFFFFF;
+  color: var(--color-primary);
+}
+
+.export-dest-btn.dest-apps .dest-text small {
+  color: #D8D3C8;
+}
+
+.export-dest-btn.dest-secondary:hover {
+  background-color: #EFEAE0;
+}
+
+.mob-sheet-close {
+  background: var(--color-accent);
+  color: #FFFFFF;
+  border: 1.5px solid #FFFFFF;
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 @media (pointer: coarse) {
   .svg-edge-hit {
     stroke-width: 24;
@@ -2082,6 +2244,19 @@ input[type="range"] {
     padding: 0 8px;
     gap: 4px;
   }
+  .export-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .export-sheet-card {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .factory-modal-body {
     grid-template-columns: 1fr;
   }
@@ -2206,7 +2381,7 @@ input[type="range"] {
   .mobile-bottom-bar {
     order: 2;
     display: grid !important;
-    grid-template-columns: 1fr 1.25fr 46px 46px;
+    grid-template-columns: 1fr 1.45fr 46px;
     gap: 6px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background-color: var(--color-secondary);
@@ -2338,6 +2513,19 @@ input[type="range"] {
     padding: 8px;
   }
 
+  .export-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .export-sheet-card {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .factory-modal-body {
     grid-template-columns: 1fr;
   }
@@ -2383,8 +2571,8 @@ input[type="range"] {
       <button type="button" class="btn-secondary desktop-only-btn" id="btnToggleAdvanced">
         <span data-i18n="btnAdvanced">AJUSTES</span>
       </button>
-      <button type="button" class="btn-share desktop-only-btn" id="btnTopShareDxf" title="Compartir .DXF (WhatsApp / Email)">
-        <span data-i18n="btnShareDxf">COMPARTIR</span>
+      <button type="button" class="btn-share desktop-only-btn" id="btnTopShareDxf" title="Share / Export .DXF">
+        <span data-i18n="btnShareDxf">SHARE</span>
       </button>
       <button type="button" class="btn-factory desktop-only-btn" id="btnTopDownloadDxf">
         <span data-i18n="btnDownloadDxf">DESCARGAR .DXF</span>
@@ -2618,7 +2806,7 @@ input[type="range"] {
           <span data-i18n="btnDownloadDxfFull">DESCARGAR .DXF</span>
         </button>
         <button type="button" class="btn-share-full" id="btnSidebarShareDxf">
-          <span data-i18n="btnShareDxfFull">COMPARTIR .DXF (WHATSAPP)</span>
+          <span data-i18n="btnShareDxfFull">SHARE</span>
         </button>
       </div>
     </aside>
@@ -2779,7 +2967,7 @@ input[type="range"] {
       </div>
     </section>
 
-    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + SHARE/DOWNLOAD DXF + SETTINGS -->
+    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + EXPORTAR/COMPARTIR + SETTINGS -->
     <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones móvil">
       <button type="button" class="mob-hero-btn mob-upload-btn" id="btnMobUpload">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
@@ -2797,15 +2985,7 @@ input[type="range"] {
           <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
           <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
         </svg>
-        <span data-i18n="mobBtnShare">ENVIAR .DXF</span>
-      </button>
-
-      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload" aria-label="Descargar DXF" title="Descargar .DXF">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
-          <path d="M12 4v12" />
-          <polyline points="6 10 12 16 18 10" />
-          <path d="M4 20h16" />
-        </svg>
+        <span data-i18n="mobBtnShare">SHARE</span>
       </button>
 
       <button type="button" class="mob-hero-btn mob-settings-btn" id="btnMobSettings" aria-label="Ajustes">
@@ -2918,6 +3098,69 @@ input[type="range"] {
             <textarea id="textareaDxfPreview" class="factory-dossier-textarea" readonly></textarea>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT & SHARE DESTINATION CHOOSER MODAL (GENERIC SHARE TO APP OR SAVE TO DEVICE) -->
+  <div id="exportShareModal" class="shop-modal-backdrop export-sheet-backdrop" hidden>
+    <div class="export-sheet-card" role="dialog" aria-labelledby="exportSheetTitle">
+      <div class="export-sheet-header">
+        <div>
+          <strong id="exportSheetTitle" data-i18n="expModalTitle">SHARE / EXPORT .DXF</strong>
+          <small id="exportSheetFilename" class="export-sheet-file">draw-x.dxf</small>
+        </div>
+        <button type="button" class="mob-sheet-close" id="btnCloseExportModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="export-dest-list">
+        <!-- 1. SHARE TO ANY APP (NATIVE SYSTEM SHARE PICKER) -->
+        <button type="button" class="export-dest-btn dest-apps" id="btnExpShareApp">
+          <span class="dest-icon">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+              <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expOtherAppsTitle">ENVIAR A UNA APLICACIÓN...</strong>
+            <small data-i18n="expOtherAppsSub">Elegir aplicación del dispositivo para compartir</small>
+          </span>
+        </button>
+
+        <!-- 2. SAVE .DXF TO DEVICE / CHOOSE FOLDER -->
+        <button type="button" class="export-dest-btn dest-save" id="btnExpSaveDxf">
+          <span class="dest-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expSaveDxfTitle">GUARDAR ARCHIVO .DXF</strong>
+            <small data-i18n="expSaveDxfSub">Elegir carpeta o guardar en Archivos / Descargas</small>
+          </span>
+        </button>
+
+        <!-- 3. SAVE / VIEW PDF TECHNICAL PLAN -->
+        <button type="button" class="export-dest-btn dest-secondary" id="btnExpPdf">
+          <span class="dest-icon">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="16" y2="17" />
+            </svg>
+          </span>
+          <span class="dest-text">
+            <strong data-i18n="expPdfTitle">GUARDAR PLANO .PDF</strong>
+            <small data-i18n="expPdfSub">Plano técnico acotado listo para imprimir o PDF</small>
+          </span>
+        </button>
       </div>
     </div>
   </div>
@@ -5945,11 +6188,18 @@ const I18N = {
     btnPlanPdf: 'Plano / PDF',
     btnInspectDxf: 'Ver / Abrir DXF',
     btnDownloadDxf: 'DESCARGAR .DXF',
-    btnShareDxf: 'COMPARTIR',
-    btnShareDxfFull: 'COMPARTIR .DXF (WHATSAPP)',
+    btnShareDxf: 'SHARE',
+    btnShareDxfFull: 'SHARE',
     mobSettingsTitle: 'AJUSTES',
     mobBtnUpload: 'FOTO',
-    mobBtnShare: 'ENVIAR .DXF',
+    mobBtnShare: 'SHARE',
+    expModalTitle: 'SHARE / EXPORT .DXF',
+    expOtherAppsTitle: 'ENVIAR A UNA APLICACIÓN...',
+    expOtherAppsSub: 'Elegir aplicación del dispositivo para compartir',
+    expSaveDxfTitle: 'GUARDAR ARCHIVO .DXF',
+    expSaveDxfSub: 'Elegir carpeta o guardar en Archivos / Descargas',
+    expPdfTitle: 'GUARDAR PLANO .PDF',
+    expPdfSub: 'Plano técnico acotado listo para imprimir o PDF',
     sec01Title: '01 / Subir Dibujo',
     btnReset: 'Restaurar todo',
     uploadTitle: 'SUBIR O HACER FOTO',
@@ -6044,8 +6294,8 @@ const I18N = {
     toastPointDeleted: 'Punto de control eliminado',
     toastMinPoints: 'Un polígono necesita al menos 3 puntos',
     toastAngleFixed: 'Ángulo fijado',
-    toastShared: 'DXF listo para enviar',
-    toastShareFallback: 'DXF descargado — adjúntalo en WhatsApp',
+    toastShared: 'Archivo compartido',
+    toastShareFallback: 'Archivo .DXF guardado',
     toastUndo: 'Cambio deshecho'
   },
   en: {
@@ -6062,10 +6312,17 @@ const I18N = {
     btnInspectDxf: 'View / Open DXF',
     btnDownloadDxf: 'DOWNLOAD .DXF',
     btnShareDxf: 'SHARE',
-    btnShareDxfFull: 'SHARE .DXF (WHATSAPP)',
+    btnShareDxfFull: 'SHARE',
     mobSettingsTitle: 'SETTINGS',
     mobBtnUpload: 'PHOTO',
-    mobBtnShare: 'SHARE .DXF',
+    mobBtnShare: 'SHARE',
+    expModalTitle: 'SHARE / EXPORT .DXF',
+    expOtherAppsTitle: 'SHARE TO AN APP...',
+    expOtherAppsSub: 'Choose any app on your device to send the file',
+    expSaveDxfTitle: 'SAVE .DXF FILE',
+    expSaveDxfSub: 'Choose folder or save to Files / Downloads',
+    expPdfTitle: 'SAVE .PDF PLAN',
+    expPdfSub: 'Dimensioned technical plan ready to print or save',
     sec01Title: '01 / Upload Drawing',
     btnReset: 'Reset all',
     uploadTitle: 'UPLOAD OR TAKE PHOTO',
@@ -6158,8 +6415,8 @@ const I18N = {
     toastPointAdded: 'Control point added',
     toastPointDeleted: 'Control point removed',
     toastMinPoints: 'A polygon needs at least 3 points',
-    toastShared: 'DXF shared',
-    toastShareFallback: 'DXF downloaded — attach it in WhatsApp',
+    toastShared: 'File shared',
+    toastShareFallback: '.DXF file saved',
     toastUndo: 'Undone'
   },
   nl: {
@@ -6175,11 +6432,18 @@ const I18N = {
     btnPlanPdf: 'Plan / PDF',
     btnInspectDxf: 'Bekijk / Open DXF',
     btnDownloadDxf: 'DOWNLOAD .DXF',
-    btnShareDxf: 'DELEN',
-    btnShareDxfFull: 'DEEL .DXF (WHATSAPP)',
+    btnShareDxf: 'SHARE',
+    btnShareDxfFull: 'SHARE',
     mobSettingsTitle: 'OPTIES',
     mobBtnUpload: 'FOTO',
-    mobBtnShare: 'DEEL .DXF',
+    mobBtnShare: 'SHARE',
+    expModalTitle: 'SHARE / EXPORT .DXF',
+    expOtherAppsTitle: 'DEEL NAAR EEN APP...',
+    expOtherAppsSub: 'Kies een app op uw apparaat om te delen',
+    expSaveDxfTitle: 'BEWAAR .DXF BESTAND',
+    expSaveDxfSub: 'Kies map of sla op in Bestanden / Downloads',
+    expPdfTitle: 'BEWAAR .PDF PLAN',
+    expPdfSub: 'Technisch plan klaar om op te slaan als PDF',
     sec01Title: '01 / Tekening Uploaden',
     btnReset: 'Alles resetten',
     uploadTitle: 'FOTO UPLOADEN OF MAKEN',
@@ -6272,8 +6536,8 @@ const I18N = {
     toastPointAdded: 'Controlepunt toegevoegd',
     toastPointDeleted: 'Controlepunt verwijderd',
     toastMinPoints: 'Een polygoon heeft minimaal 3 punten nodig',
-    toastShared: 'DXF gedeeld',
-    toastShareFallback: 'DXF gedownload — voeg toe in WhatsApp',
+    toastShared: 'Bestand gedeeld',
+    toastShareFallback: '.DXF bestand opgeslagen',
     toastUndo: 'Ongedaan gemaakt'
   }
 };
@@ -7949,26 +8213,84 @@ function downloadCurrentDxf() {
   showToast(`${t('toastDxfSaved')}: ${pkg.filename}`);
 }
 
-async function shareCurrentDxf() {
+let cachedExportPkg = null;
+
+function openExportShareModal() {
   const pkg = buildCurrentDxfPackage();
   if (pkg.model.shapesMm.length === 0) {
     showToast(t('toastNoShapes'));
     return;
   }
+  cachedExportPkg = pkg;
+  const modal = document.getElementById('exportShareModal');
+  const fileEl = document.getElementById('exportSheetFilename');
+  if (fileEl) fileEl.textContent = pkg.filename;
+  if (modal) modal.hidden = false;
+}
 
-  // Try native Web Share API with .DXF file (works directly with WhatsApp, Mail, Telegram, Drive on iOS & Android!)
+async function saveDxfWithLocationPicker() {
+  const pkg = cachedExportPkg || buildCurrentDxfPackage();
+  if (pkg.model.shapesMm.length === 0) {
+    showToast(t('toastNoShapes'));
+    return;
+  }
+  const modal = document.getElementById('exportShareModal');
+  if (modal) modal.hidden = true;
+
+  // Use OS "Save As..." folder chooser when supported by browser
+  if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: pkg.filename,
+        types: [
+          {
+            description: 'CAD Drawing (.DXF)',
+            accept: { 'application/dxf': ['.dxf'] }
+          }
+        ]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(pkg.dxf);
+      await writable.close();
+      showToast(`${t('toastDxfSaved')}: ${handle.name || pkg.filename}`);
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  downloadCurrentDxf();
+}
+
+async function shareDxfToDeviceApp() {
+  const pkg = cachedExportPkg || buildCurrentDxfPackage();
+  if (pkg.model.shapesMm.length === 0) {
+    showToast(t('toastNoShapes'));
+    return;
+  }
+  const modal = document.getElementById('exportShareModal');
+  if (modal) modal.hidden = true;
+
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
-    const mimeCandidates = ['application/octet-stream', 'application/dxf', 'text/plain'];
+    // 1) Try native .dxf file first (supported directly on iOS Safari & browsers without strict extension filter)
+    // 2) Fallback to .dxf.txt ('text/plain') if Chromium blocks .dxf extension in canShare, so the native OS App Picker STILL opens!
+    const candidates = [
+      { name: pkg.filename, mime: 'application/octet-stream' },
+      { name: pkg.filename, mime: 'application/dxf' },
+      { name: pkg.filename, mime: 'text/plain' },
+      { name: `${pkg.filename}.txt`, mime: 'text/plain' }
+    ];
+
     let shareFile = null;
-    for (const mime of mimeCandidates) {
+    for (const c of candidates) {
       try {
-        const candidate = new File([pkg.dxf], pkg.filename, { type: mime });
-        if (!navigator.canShare || navigator.canShare({ files: [candidate] })) {
-          shareFile = candidate;
+        const f = new File([pkg.dxf], c.name, { type: c.mime });
+        if (!navigator.canShare || navigator.canShare({ files: [f] })) {
+          shareFile = f;
           break;
         }
       } catch {
-        // Ignore unsupported File constructor / mime check
+        // Continue checking candidates
       }
     }
 
@@ -7981,14 +8303,26 @@ async function shareCurrentDxf() {
         showToast(`${t('toastShared')}: ${pkg.filename}`);
         return;
       } catch (err) {
-        if (err && err.name === 'AbortError') return; // User dismissed share sheet
+        if (err && err.name === 'AbortError') return;
       }
+    }
+
+    // Fallback to native app share with summary text
+    try {
+      const u = state.calibrated ? 'mm' : 'px';
+      await navigator.share({
+        title: pkg.filename,
+        text: `DRAW-X — ${pkg.filename} (${pkg.model.shapesMm.length} ${t('dimShapes')} · ${pkg.model.boundsMm.width.toFixed(0)}×${pkg.model.boundsMm.height.toFixed(0)} ${u})`
+      });
+      downloadCurrentDxf();
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
     }
   }
 
-  // Fallback on desktop browsers without file sharing: download .DXF directly
-  downloadCurrentDxf();
-  showToast(t('toastShareFallback'));
+  // Browsers without Web Share API -> open Save As location picker
+  await saveDxfWithLocationPicker();
 }
 
 function openDxfInspectorModal() {
@@ -9106,13 +9440,29 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
   });
 });
 
-// Download & Share DXF buttons (Desktop + Mobile Hero Bottom Bar)
+// Download & SHARE DXF buttons (Desktop + Mobile Bottom Bar)
 document.getElementById('btnTopDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnSidebarDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnModalDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnPlanDownloadDxf').addEventListener('click', downloadCurrentDxf);
-document.getElementById('btnTopShareDxf').addEventListener('click', shareCurrentDxf);
-document.getElementById('btnSidebarShareDxf').addEventListener('click', shareCurrentDxf);
+document.getElementById('btnTopShareDxf').addEventListener('click', openExportShareModal);
+document.getElementById('btnSidebarShareDxf').addEventListener('click', openExportShareModal);
+
+const exportShareModalEl = document.getElementById('exportShareModal');
+document.getElementById('btnCloseExportModal').addEventListener('click', () => {
+  if (exportShareModalEl) exportShareModalEl.hidden = true;
+});
+document.getElementById('btnExpShareApp').addEventListener('click', shareDxfToDeviceApp);
+document.getElementById('btnExpSaveDxf').addEventListener('click', saveDxfWithLocationPicker);
+document.getElementById('btnExpPdf').addEventListener('click', () => {
+  if (exportShareModalEl) exportShareModalEl.hidden = true;
+  openPlanPdfModal();
+});
+if (exportShareModalEl) {
+  exportShareModalEl.addEventListener('click', (e) => {
+    if (e.target === exportShareModalEl) exportShareModalEl.hidden = true;
+  });
+}
 
 // Mobile Ultra-Minimal Bottom Bar, Hidden Settings Sheet & Left Toggle Dot ("bolita")
 function setMobileSheetOpen(open) {
@@ -9135,8 +9485,7 @@ document.getElementById('btnMobUpload').addEventListener('click', () => {
   setMobileSheetOpen(false);
   els.fileInputImage.click();
 });
-document.getElementById('btnMobDownload').addEventListener('click', downloadCurrentDxf);
-document.getElementById('btnMobShare').addEventListener('click', shareCurrentDxf);
+document.getElementById('btnMobShare').addEventListener('click', openExportShareModal);
 document.getElementById('btnMobSettings').addEventListener('click', () => {
   setMobileSheetOpen(!state.mobileSheetOpen);
 });
