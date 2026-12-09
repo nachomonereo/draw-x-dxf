@@ -3231,29 +3231,24 @@ function rdpClosed(pts, epsilon) {
   const s2 = rdpOpen(half2, epsilon);
   let merged = s1.slice(0, -1).concat(s2.slice(0, -1));
 
-  // Prune nearly collinear vertices and tiny edge stubs
-  for (let pass = 0; pass < 2; pass++) {
-    if (merged.length <= 3) break;
-    const pruned = [];
-    for (let i = 0; i < merged.length; i++) {
-      const prev = merged[(i - 1 + merged.length) % merged.length];
-      const cur = merged[i];
-      const next = merged[(i + 1) % merged.length];
-      const v1x = prev[0] - cur[0];
-      const v1y = prev[1] - cur[1];
-      const v2x = next[0] - cur[0];
-      const v2y = next[1] - cur[1];
-      const l1 = Math.hypot(v1x, v1y);
-      const l2 = Math.hypot(v2x, v2y);
-      if (l1 < 1.5 || l2 < 1.5) continue;
-      const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
-      const deg = (Math.acos(cosA) * 180) / Math.PI;
-      if (deg < 166) pruned.push(cur);
-    }
-    if (pruned.length >= 3) merged = pruned;
+  // Only drop strictly collinear duplicate points (preserve smooth curve vertices intact!)
+  const pruned = [];
+  for (let i = 0; i < merged.length; i++) {
+    const prev = merged[(i - 1 + merged.length) % merged.length];
+    const cur = merged[i];
+    const next = merged[(i + 1) % merged.length];
+    const v1x = prev[0] - cur[0];
+    const v1y = prev[1] - cur[1];
+    const v2x = next[0] - cur[0];
+    const v2y = next[1] - cur[1];
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    if (l1 < 0.8 || l2 < 0.8) continue;
+    const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+    const deg = (Math.acos(cosA) * 180) / Math.PI;
+    if (deg < 179.0) pruned.push(cur);
   }
-
-  return merged;
+  return pruned.length >= 3 ? pruned : merged;
 }
 
 function getVertexAnglesDeg(pts) {
@@ -3447,7 +3442,7 @@ function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx
   return out;
 }
 
-// Compute macroscopic turn angle at vertex i by walking ~lookDist px backward & forward along the contour
+// Compute macroscopic turn angle at vertex i by walking EXACTLY lookDist px backward & forward (interpolated on edges!)
 function computeMacroTurnDeg(pts, idx, lookDist) {
   const n = pts.length;
   const cur = pts[idx];
@@ -3457,9 +3452,14 @@ function computeMacroTurnDeg(pts, idx, lookDist) {
   for (let step = 1; step < n; step++) {
     const pA = pts[(idx - step + 1 + n) % n];
     const pB = pts[(idx - step + n) % n];
-    dBack += Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    const segLen = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    if (dBack + segLen >= lookDist && segLen > 1e-6) {
+      const t = (lookDist - dBack) / segLen;
+      backPt = [pA[0] + (pB[0] - pA[0]) * t, pA[1] + (pB[1] - pA[1]) * t];
+      break;
+    }
+    dBack += segLen;
     backPt = pB;
-    if (dBack >= lookDist) break;
   }
 
   let fwdPt = pts[(idx + 1) % n];
@@ -3467,9 +3467,14 @@ function computeMacroTurnDeg(pts, idx, lookDist) {
   for (let step = 1; step < n; step++) {
     const pA = pts[(idx + step - 1) % n];
     const pB = pts[(idx + step) % n];
-    dFwd += Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    const segLen = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
+    if (dFwd + segLen >= lookDist && segLen > 1e-6) {
+      const t = (lookDist - dFwd) / segLen;
+      fwdPt = [pA[0] + (pB[0] - pA[0]) * t, pA[1] + (pB[1] - pA[1]) * t];
+      break;
+    }
+    dFwd += segLen;
     fwdPt = pB;
-    if (dFwd >= lookDist) break;
   }
 
   const v1x = cur[0] - backPt[0];
@@ -3488,9 +3493,9 @@ function simplifyByMinAngle(pts, minAngleDeg) {
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const perim = polygonPerimeter(pts);
   const minCornerSeg = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 2.5;
-  const lookDist = Math.max(12, Math.min(28, perim * 0.032));
+  const lookDist = Math.max(12, Math.min(26, perim * 0.03));
 
-  // Step 1: Identify true macroscopic sharp corners (turn >= 46° over ~lookDist neighborhood, local peak only!)
+  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak — captures pentagons/hexagons while ignoring smooth curves!)
   const n = pts.length;
   const turnAt = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -3498,22 +3503,26 @@ function simplifyByMinAngle(pts, minAngleDeg) {
   }
   const sharpIndices = [];
   for (let i = 0; i < n; i++) {
-    if (turnAt[i] < 46) continue;
-    const prevT = turnAt[(i - 1 + n) % n];
-    const nextT = turnAt[(i + 1) % n];
-    if (turnAt[i] >= prevT && turnAt[i] > nextT - 0.5) {
-      // Avoid clustering two sharp corners closer than lookDist * 0.7
-      if (sharpIndices.length > 0) {
-        const lastPt = pts[sharpIndices[sharpIndices.length - 1]];
-        if (Math.hypot(pts[i][0] - lastPt[0], pts[i][1] - lastPt[1]) < lookDist * 0.7) {
-          if (turnAt[i] > turnAt[sharpIndices[sharpIndices.length - 1]]) {
-            sharpIndices[sharpIndices.length - 1] = i;
-          }
-          continue;
+    if (turnAt[i] < 34) continue;
+    const prevIdx = (i - 1 + n) % n;
+    const nextIdx = (i + 1) % n;
+    const prevNear = Math.hypot(pts[i][0] - pts[prevIdx][0], pts[i][1] - pts[prevIdx][1]) < lookDist;
+    const nextNear = Math.hypot(pts[i][0] - pts[nextIdx][0], pts[i][1] - pts[nextIdx][1]) < lookDist;
+    const prevT = turnAt[prevIdx];
+    const nextT = turnAt[nextIdx];
+    if ((prevNear && turnAt[i] < prevT) || (nextNear && turnAt[i] < nextT)) continue;
+    // Only reject smooth arcs when BOTH close neighbors have nearly identical gentle curvature
+    if (prevNear && nextNear && prevT > turnAt[i] * 0.85 && nextT > turnAt[i] * 0.85 && turnAt[i] < 52) continue;
+    if (sharpIndices.length > 0) {
+      const lastPt = pts[sharpIndices[sharpIndices.length - 1]];
+      if (Math.hypot(pts[i][0] - lastPt[0], pts[i][1] - lastPt[1]) < lookDist * 0.7) {
+        if (turnAt[i] > turnAt[sharpIndices[sharpIndices.length - 1]]) {
+          sharpIndices[sharpIndices.length - 1] = i;
         }
+        continue;
       }
-      sharpIndices.push(i);
     }
+    sharpIndices.push(i);
   }
 
   // Curve sampling step: tighter angle (~0.62x) & generous point spacing so curves stay silky & true to the drawing!
@@ -3552,8 +3561,8 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       if (d > maxDev) maxDev = d;
     }
 
-    // Even a gentle curve (> 1.8% bow over chord, or > 2.4 px) is preserved with rich smooth control points!
-    const isCurvedSpan = span.length >= 3 && maxDev > Math.max(2.4, chordLen * 0.018);
+    // Even a gentle curve (>= 4 points & > 1.8% bow over chord) is preserved with rich smooth control points!
+    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(2.4, chordLen * 0.018);
     let processedSpan;
     if (isCurvedSpan) {
       hasAnyCurvedSpan = true;
