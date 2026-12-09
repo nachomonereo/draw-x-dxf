@@ -2762,9 +2762,9 @@ input[type="range"] {
             <div class="control-group">
               <div class="control-label">
                 <label for="sliderMinArea" data-i18n="lblMinArea">Filtro ruido (área mín.)</label>
-                <span class="val-display" id="valMinArea">0.35%</span>
+                <span class="val-display" id="valMinArea">0.15%</span>
               </div>
-              <input type="range" id="sliderMinArea" min="0.05" max="5.0" step="0.05" value="0.35" />
+              <input type="range" id="sliderMinArea" min="0.05" max="5.0" step="0.05" value="0.15" />
             </div>
 
             <div class="toggle-grid">
@@ -3480,6 +3480,288 @@ function morphClose(mask, width, height, radius) {
 }
 
 // ============================================================================
+// 2B. SKELETON ENDPOINT T-JOINT / L-CORNER GAP BRIDGING (FOR HAND-DRAWN SKETCHES)
+// ============================================================================
+function drawThickBridgeLine(mask, width, height, x0, y0, x1, y1, rad = 1) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+  for (let s = 0; s <= steps; s++) {
+    const cx = Math.round(x0 + ((x1 - x0) * s) / steps);
+    const cy = Math.round(y0 + ((y1 - y0) * s) / steps);
+    for (let dy = -rad; dy <= rad; dy++) {
+      const py = cy + dy;
+      if (py < 0 || py >= height) continue;
+      const row = py * width;
+      for (let dx = -rad; dx <= rad; dx++) {
+        const px = cx + dx;
+        if (px >= 0 && px < width) mask[row + px] = 1;
+      }
+    }
+  }
+}
+
+function thinMaskZhangSuen(src, width, height, maxPasses = 18) {
+  const skel = new Uint8Array(src);
+  let active = [];
+  for (let y = 1; y < height - 1; y++) {
+    const row = y * width;
+    for (let x = 1; x < width - 1; x++) {
+      if (skel[row + x]) active.push(row + x);
+    }
+  }
+
+  const toClear = [];
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let changed = false;
+    for (let sub = 0; sub < 2; sub++) {
+      toClear.length = 0;
+      for (let i = 0; i < active.length; i++) {
+        const idx = active[i];
+        if (!skel[idx]) continue;
+        const p2 = skel[idx - width];
+        const p3 = skel[idx - width + 1];
+        const p4 = skel[idx + 1];
+        const p5 = skel[idx + width + 1];
+        const p6 = skel[idx + width];
+        const p7 = skel[idx + width - 1];
+        const p8 = skel[idx - 1];
+        const p9 = skel[idx - width - 1];
+
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+
+        const A =
+          (!p2 && p3 ? 1 : 0) +
+          (!p3 && p4 ? 1 : 0) +
+          (!p4 && p5 ? 1 : 0) +
+          (!p5 && p6 ? 1 : 0) +
+          (!p6 && p7 ? 1 : 0) +
+          (!p7 && p8 ? 1 : 0) +
+          (!p8 && p9 ? 1 : 0) +
+          (!p9 && p2 ? 1 : 0);
+        if (A !== 1) continue;
+
+        if (sub === 0) {
+          if (p2 * p4 * p6 !== 0 || p4 * p6 * p8 !== 0) continue;
+        } else {
+          if (p2 * p4 * p8 !== 0 || p2 * p6 * p8 !== 0) continue;
+        }
+        toClear.push(idx);
+      }
+      if (toClear.length > 0) {
+        changed = true;
+        for (let k = 0; k < toClear.length; k++) skel[toClear[k]] = 0;
+      }
+    }
+    if (!changed) break;
+    active = active.filter((idx) => skel[idx] === 1);
+  }
+  return { skel, active };
+}
+
+function bridgeSketchEndpointGaps(mask, width, height, closing) {
+  if (closing <= 0) return mask;
+
+  // Keep only real drawing strokes (area >= 110 px) so faint ruled notebook fragments never cast bridge rays
+  const fg = labelComponents(mask, width, height, 1);
+  const bigStroke = new Uint8Array(width * height);
+  let hasBig = false;
+  for (const c of fg.components) {
+    if (c.area >= 110) {
+      hasBig = true;
+    }
+  }
+  if (!hasBig) return mask;
+  const bigIds = new Set(fg.components.filter((c) => c.area >= 110).map((c) => c.id));
+  for (let i = 0; i < mask.length; i++) {
+    if (bigIds.has(fg.labels[i])) bigStroke[i] = 1;
+  }
+
+  // Fill microscopic white graphite pores (area <= 55 px) inside strokes so Zhang-Suen never forms tiny tip-loops,
+  // and gently smooth 1-px side bumps so grainy charcoal walls never cast perpendicular side-spurs!
+  const pores = labelComponents(bigStroke, width, height, 0);
+  const poreIds = new Set(pores.components.filter((c) => !c.touchesBorder && c.area <= 55).map((c) => c.id));
+  if (poreIds.size > 0) {
+    for (let i = 0; i < bigStroke.length; i++) {
+      if (poreIds.has(pores.labels[i])) bigStroke[i] = 1;
+    }
+  }
+  const { skel, active } = thinMaskZhangSuen(bigStroke, width, height, 20);
+  const nOff = [-width - 1, -width, -width + 1, 1, width + 1, width, width - 1, -1];
+
+  // Collect genuine skeleton tips (1 neighbor, or 2 mutually 4-adjacent neighbors)
+  const tips = [];
+  for (let i = 0; i < active.length; i++) {
+    const idx = active[i];
+    const x = idx % width;
+    const y = (idx / width) | 0;
+    if (x < 3 || x >= width - 3 || y < 3 || y >= height - 3) continue;
+    const nbrs = [];
+    for (let k = 0; k < 8; k++) {
+      if (skel[idx + nOff[k]]) nbrs.push(idx + nOff[k]);
+    }
+    if (nbrs.length === 1) {
+      tips.push(idx);
+    } else if (nbrs.length === 2) {
+      const x1 = nbrs[0] % width, y1 = (nbrs[0] / width) | 0;
+      const x2 = nbrs[1] % width, y2 = (nbrs[1] / width) | 0;
+      if (Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1) tips.push(idx);
+    }
+  }
+
+  if (tips.length === 0) return mask;
+
+  const out = new Uint8Array(mask);
+  const maxGap = Math.max(12, Math.round(Math.max(width, height) * (0.024 + closing * 0.010)));
+  const fanRad = [-0.46, -0.23, 0, 0.23, 0.46]; // ~ -26° .. +26°
+
+  for (const tipIdx of tips) {
+    const ex = tipIdx % width;
+    const ey = (tipIdx / width) | 0;
+    // Walk backward along skeleton branch to measure branch length & true stroke direction
+    const visited = new Set([tipIdx]);
+    const chain = [tipIdx];
+    let cur = tipIdx;
+    let hitEarlyJunction = false;
+
+    for (let step = 0; step < 24; step++) {
+      const nbrs = [];
+      for (let k = 0; k < 8; k++) {
+        const ni = cur + nOff[k];
+        if (skel[ni] && !visited.has(ni)) nbrs.push(ni);
+      }
+      if (nbrs.length === 0) break;
+
+      if (nbrs.length === 1) {
+        visited.add(nbrs[0]);
+        chain.push(nbrs[0]);
+        cur = nbrs[0];
+        continue;
+      }
+
+      // Check if multiple 8-neighbors are just a 90° pixel-staircase corner of ONE single curve (all mutually adjacent)
+      if (nbrs.length === 2) {
+        const x1 = nbrs[0] % width, y1 = (nbrs[0] / width) | 0;
+        const x2 = nbrs[1] % width, y2 = (nbrs[1] / width) | 0;
+        if (Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1) {
+          visited.add(nbrs[0]);
+          visited.add(nbrs[1]);
+          const cx = cur % width, cy = (cur / width) | 0;
+          const nextCur = Math.abs(x1 - cx) + Math.abs(y1 - cy) === 2 ? nbrs[0] : nbrs[1];
+          chain.push(nextCur);
+          cur = nextCur;
+          continue;
+        }
+      }
+
+      // True diverging multi-branch T/Y-junction: reject only if within <9.5px Euclidean distance (a side thickness bump)
+      const jx = cur % width;
+      const jy = (cur / width) | 0;
+      if (Math.hypot(jx - ex, jy - ey) < 9.5) hitEarlyJunction = true;
+      break;
+    }
+
+    if (hitEarlyJunction || chain.length < 8) continue;
+
+    // Measure stroke tangent avoiding the very last 2 tip pixels in case of tiny pencil-lift hook
+    const headIdx = chain[Math.min(2, chain.length - 1)];
+    const hx = headIdx % width;
+    const hy = (headIdx / width) | 0;
+    const tailIdx = chain[Math.min(chain.length - 1, 16)];
+    const tx = tailIdx % width;
+    const ty = (tailIdx / width) | 0;
+    const vx = hx - tx;
+    const vy = hy - ty;
+    const vLen = Math.hypot(vx, vy);
+    if (vLen < 6.0) continue;
+
+    const baseAng = Math.atan2(vy, vx);
+    let bestHit = null;
+
+    for (const dAng of fanRad) {
+      const ang = baseAng + dAng;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      let exitedOwnInk = false;
+      let gapDist = 0;
+
+      for (let d = 1; d <= maxGap + 10; d++) {
+        const rx = Math.round(ex + ca * d);
+        const ry = Math.round(ey + sa * d);
+        if (rx < 1 || rx >= width - 1 || ry < 1 || ry >= height - 1) break;
+        const rIdx = ry * width + rx;
+
+        if (!exitedOwnInk) {
+          if (bigStroke[rIdx] === 0) {
+            exitedOwnInk = true;
+            gapDist = 1;
+          } else if (d > 11) {
+            // Still inside thick ink -> not pointing into an open gap
+            break;
+          }
+        } else {
+          if (bigStroke[rIdx] === 1) {
+            // Make sure we hit forward ink (not curving back into our own tail)
+            if (Math.hypot(rx - tx, ry - ty) > vLen * 0.9) {
+              const score = gapDist + Math.abs(dAng) * 10;
+              if (!bestHit || score < bestHit.score) {
+                bestHit = { x: rx, y: ry, score };
+              }
+            }
+            break;
+          }
+          gapDist++;
+          if (gapDist > maxGap) break;
+        }
+      }
+    }
+
+    if (bestHit) {
+      drawThickBridgeLine(out, width, height, ex, ey, bestHit.x, bestHit.y, 1);
+    }
+  }
+
+  return out;
+}
+
+// Per-component white morphological closing removes thin ruled-notebook hair spurs & graphite speckles cleanly
+function traceCleanEnclosedComponent(bgLabels, width, height, comp) {
+  const minDim = Math.min(comp.maxX - comp.minX + 1, comp.maxY - comp.minY + 1);
+  const rSpur = minDim >= 40 ? 4 : minDim >= 18 ? 3 : minDim >= 10 ? 2 : 0;
+  if (rSpur === 0) {
+    return traceComponentOuterBoundary(bgLabels, width, height, comp);
+  }
+
+  const pad = rSpur + 3;
+  const x0 = Math.max(0, comp.minX - pad);
+  const y0 = Math.max(0, comp.minY - pad);
+  const x1 = Math.min(width - 1, comp.maxX + pad);
+  const y1 = Math.min(height - 1, comp.maxY + pad);
+  const lw = x1 - x0 + 1;
+  const lh = y1 - y0 + 1;
+
+  const localBin = new Uint8Array(lw * lh);
+  for (let ly = 0; ly < lh; ly++) {
+    const gRow = (y0 + ly) * width;
+    const lRow = ly * lw;
+    for (let lx = 0; lx < lw; lx++) {
+      if (bgLabels[gRow + x0 + lx] === comp.id) localBin[lRow + lx] = 1;
+    }
+  }
+
+  const cleaned = morphClose(localBin, lw, lh, rSpur);
+  const loc = labelComponents(cleaned, lw, lh, 1);
+  if (loc.components.length === 0) {
+    return traceComponentOuterBoundary(bgLabels, width, height, comp);
+  }
+  let mainC = loc.components[0];
+  for (const c of loc.components) {
+    if (c.area > mainC.area) mainC = c;
+  }
+  const localPts = traceComponentOuterBoundary(loc.labels, lw, lh, mainC);
+  return localPts.map(([px, py]) => [px + x0, py + y0]);
+}
+
+// ============================================================================
 // 3. CONNECTED COMPONENT LABELING & EXACT CRACK-FOLLOWING CONTOUR TRACER
 // ============================================================================
 function labelComponents(binary, width, height, targetVal) {
@@ -4168,8 +4450,8 @@ function collapseBluntCornerChamfers(pts, perim, tol) {
   return cur;
 }
 
-// Compute macroscopic turn angle at vertex i by walking EXACTLY lookDist px backward & forward (interpolated on edges!)
-function computeMacroTurnDeg(pts, idx, lookDist) {
+// Compute macroscopic turn angle & corner apex height at vertex i by walking lookDist px backward & forward
+function computeMacroTurnInfo(pts, idx, lookDist) {
   const n = pts.length;
   const cur = pts[idx];
 
@@ -4209,9 +4491,16 @@ function computeMacroTurnDeg(pts, idx, lookDist) {
   const v2y = fwdPt[1] - cur[1];
   const l1 = Math.hypot(v1x, v1y);
   const l2 = Math.hypot(v2x, v2y);
-  if (l1 < 2 || l2 < 2) return 0;
+  if (l1 < 2 || l2 < 2) return { turnDeg: 0, cornerHeight: 0 };
   const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
-  return (Math.acos(cosT) * 180) / Math.PI;
+  return {
+    turnDeg: (Math.acos(cosT) * 180) / Math.PI,
+    cornerHeight: pointToSegmentDist(cur, backPt, fwdPt)
+  };
+}
+
+function computeMacroTurnDeg(pts, idx, lookDist) {
+  return computeMacroTurnInfo(pts, idx, lookDist).turnDeg;
 }
 
 function simplifyByMinAngle(pts, minAngleDeg, tolerance = 5) {
@@ -4219,18 +4508,25 @@ function simplifyByMinAngle(pts, minAngleDeg, tolerance = 5) {
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const tol = Math.max(1, Math.min(15, tolerance));
   const perim = polygonPerimeter(pts);
-  const minCornerSeg = tol >= 3 ? Math.max(5, Math.min(20, perim * (0.004 + tol * 0.0022))) : 2.0;
-  const lookDist = Math.max(10, Math.min(28, perim * 0.03));
+  const minCornerSeg = tol >= 3 ? Math.max(5, Math.min(24, perim * (0.0045 + tol * 0.0024))) : 2.0;
+  const lookDist = Math.max(10, Math.min(36, perim * 0.032));
+  const wideLookDist = Math.max(lookDist, Math.min(perim * 0.13, lookDist * 1.85));
+  const minCornerHeight = lookDist * (0.11 + tol * 0.016);
 
-  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak)
+  // Step 1: Identify true macroscopic sharp corners (multi-scale check rejects charcoal shading waves along straight bars!)
   const n = pts.length;
   const turnAt = new Float32Array(n);
+  const wideTurnAt = new Float32Array(n);
+  const heightAt = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    turnAt[i] = computeMacroTurnDeg(pts, i, lookDist);
+    const info = computeMacroTurnInfo(pts, i, lookDist);
+    turnAt[i] = info.turnDeg;
+    heightAt[i] = info.cornerHeight;
+    wideTurnAt[i] = wideLookDist > lookDist + 2 ? computeMacroTurnInfo(pts, i, wideLookDist).turnDeg : info.turnDeg;
   }
   const sharpIndices = [];
   for (let i = 0; i < n; i++) {
-    if (turnAt[i] < 34) continue;
+    if (turnAt[i] < 34 || wideTurnAt[i] < 24 || heightAt[i] < minCornerHeight) continue;
     const prevIdx = (i - 1 + n) % n;
     const nextIdx = (i + 1) % n;
     const prevNear = Math.hypot(pts[i][0] - pts[prevIdx][0], pts[i][1] - pts[prevIdx][1]) < lookDist;
@@ -4310,34 +4606,37 @@ function simplifyByMinAngle(pts, minAngleDeg, tolerance = 5) {
 
   let kept = result.length >= 3 ? result : pts.slice();
 
-  // Prune tiny marker-corner micro-bevels & collapse blunt hand-drawn corner chamfers into exact apex corners
-  if (!hasAnyCurvedSpan && kept.length <= 18) {
+  // Collapse blunt hand-drawn corner chamfers into exact apex corners
+  if (!hasAnyCurvedSpan && kept.length <= 20) {
     kept = collapseBluntCornerChamfers(kept, perim, tol);
-    for (let pass = 0; pass < 3; pass++) {
-      if (kept.length <= 3) break;
-      const pruned = [];
-      for (let i = 0; i < kept.length; i++) {
-        const prev = kept[(i - 1 + kept.length) % kept.length];
-        const cur = kept[i];
-        const next = kept[(i + 1) % kept.length];
-        const v1x = cur[0] - prev[0];
-        const v1y = cur[1] - prev[1];
-        const v2x = next[0] - cur[0];
-        const v2y = next[1] - cur[1];
-        const l1 = Math.hypot(v1x, v1y);
-        const l2 = Math.hypot(v2x, v2y);
-        if (l1 < minCornerSeg && l2 > minCornerSeg) continue;
-        if (l1 < 1.5 || l2 < 1.5) continue;
-        const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
-        const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
-        if (turnDeg >= Math.max(10, threshold)) pruned.push(cur);
-      }
-      if (pruned.length >= 3 && pruned.length < kept.length) {
-        kept = pruned;
-      } else {
+  }
+
+  // Universal micro-cluster cleanup: merge redundant double-dots (< minVertDist) on both straight and curved shapes!
+  const minVertDist = tol >= 2 ? Math.max(4.5, Math.min(16, perim * (0.0038 + tol * 0.0014))) : 2.0;
+  const maxMergeErr = 1.4 + tol * 0.42;
+  for (let pass = 0; pass < 4; pass++) {
+    if (kept.length <= 3) break;
+    let changed = false;
+    for (let i = 0; i < kept.length; i++) {
+      const m = kept.length;
+      if (m <= 3) break;
+      const prev = kept[(i - 1 + m) % m];
+      const cur = kept[i];
+      const next = kept[(i + 1) % m];
+      const l1 = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+      const l2 = Math.hypot(next[0] - cur[0], next[1] - cur[1]);
+      const dropErr = pointToSegmentDist(cur, prev, next);
+      if ((Math.min(l1, l2) < minVertDist && dropErr <= maxMergeErr * 1.35) || dropErr <= 0.85 + tol * 0.16) {
+        kept.splice(i, 1);
+        changed = true;
         break;
       }
     }
+    if (!changed) break;
+  }
+
+  if (!hasAnyCurvedSpan && kept.length <= 18) {
+    kept = collapseBluntCornerChamfers(kept, perim, tol);
   }
 
   return kept;
@@ -4819,7 +5118,7 @@ function detectShapesFromCanvas(canvas, options = {}) {
     closing = 2,
     tolerance = 5,
     minCurveAngleDeg = 10,
-    minAreaPct = 0.35,
+    minAreaPct = 0.15,
     rectify90 = true,
     autoCircle = true,
     arcsAndLines = false,
@@ -4830,7 +5129,7 @@ function detectShapesFromCanvas(canvas, options = {}) {
   const srcW = canvas.width;
   const srcH = canvas.height;
 
-  // Downscale very large phone photos to <= 1200px for instant (<100ms) detection
+  // Downscale large phone/camera photos to <= 1100px (never upscale smaller images so fine pencil tips stay crisp!)
   const maxDim = 1100;
   const workScale = Math.min(1, maxDim / Math.max(srcW, srcH));
   const w = Math.max(32, Math.round(srcW * workScale));
@@ -4846,6 +5145,9 @@ function detectShapesFromCanvas(canvas, options = {}) {
   const gray = toGrayscaleBlurred(imgData.data, w, h);
   let mask = computeAdaptiveMask(gray, w, h, { mode, sensitivity, invert });
   mask = morphClose(mask, w, h, closing);
+  if (mode === 'sketch' && closing > 0) {
+    mask = bridgeSketchEndpointGaps(mask, w, h, closing);
+  }
 
   // Build preview mask canvas (at working resolution) so user can inspect B/N mask
   const maskCanvas = document.createElement('canvas');
@@ -4908,11 +5210,73 @@ function detectShapesFromCanvas(canvas, options = {}) {
     });
 
     let totalBoundLen = 0;
-    const bgTraced = validBgComps.map((c) => {
-      const pts = traceComponentOuterBoundary(bg.labels, w, h, c);
-      totalBoundLen += polygonPerimeter(pts);
+    const bgTracedRaw = validBgComps.map((c) => {
+      const pts = c.area < minAreaPx
+        ? traceComponentOuterBoundary(bg.labels, w, h, c)
+        : traceCleanEnclosedComponent(bg.labels, w, h, c);
       return { comp: c, pts, isSmallSolidHole: c.area < minAreaPx };
     });
+
+    // Filter out empty negative-space air windows trapped between >=3 separate furniture slats (e.g. bench legs + top + stretcher)
+    const borderBgIds = new Set(bg.components.filter((c) => c.touchesBorder).map((c) => c.id));
+    const validEnclosedIds = new Set(validBgComps.filter((c) => c.area >= minAreaPx).map((c) => c.id));
+    const bgTraced = bgTracedRaw.filter((item) => {
+      if (item.isSmallSolidHole || validEnclosedIds.size < 4 || item.pts.length < 8) return true;
+      const pts = item.pts;
+      const signed = polygonSignedArea(pts);
+      const sign = signed >= 0 ? 1 : -1;
+      const step = Math.max(1, Math.floor(pts.length / 72));
+      let outerPaperHits = 0;
+      let siblingHits = 0;
+      const siblingSet = new Set();
+
+      for (let i = 0; i < pts.length; i += step) {
+        const prev = pts[(i - 1 + pts.length) % pts.length];
+        const next = pts[(i + 1) % pts.length];
+        const dx = next[0] - prev[0];
+        const dy = next[1] - prev[1];
+        const dl = Math.hypot(dx, dy);
+        if (dl < 1e-3) continue;
+        // Outward normal for CW (+Y down) polygon is (sign * dy / dl, -sign * dx / dl)
+        const nx = (sign * dy) / dl;
+        const ny = (-sign * dx) / dl;
+        const bx = pts[i][0];
+        const by = pts[i][1];
+
+        let seenInk = false;
+        for (let d = 1; d <= 24; d++) {
+          const px = Math.round(bx + nx * d);
+          const py = Math.round(by + ny * d);
+          if (px < 0 || px >= w || py < 0 || py >= h) {
+            outerPaperHits++;
+            break;
+          }
+          const idx = py * w + px;
+          if (mask[idx] === 1) {
+            seenInk = true;
+          } else if (seenInk && bg.labels[idx] !== item.comp.id) {
+            const otherId = bg.labels[idx];
+            if (borderBgIds.has(otherId)) {
+              outerPaperHits++;
+            } else if (validEnclosedIds.has(otherId)) {
+              siblingHits++;
+              siblingSet.add(otherId);
+            }
+            break;
+          }
+        }
+      }
+
+      const totalHits = outerPaperHits + siblingHits;
+      if (totalHits >= 8 && siblingSet.size >= 3 && outerPaperHits / totalHits < 0.14) {
+        return false; // Trapped empty air window surrounded by >= 3 sibling slats!
+      }
+      return true;
+    });
+
+    for (const item of bgTraced) {
+      totalBoundLen += polygonPerimeter(item.pts);
+    }
 
     const estHalfStroke =
       totalBoundLen > 40 ? Math.max(0.5, Math.min(4.0, (inkCount / (totalBoundLen * 2)) * 0.85)) : 1.5;
@@ -6558,7 +6922,7 @@ const state = {
   closing: 2,
   fidelity: 5,
   minCurveAngleDeg: 10,
-  minAreaPct: 0.35,
+  minAreaPct: 0.15,
   rectify90: true,
   autoCircle: true,
   arcsAndLines: false,
@@ -6744,7 +7108,7 @@ function applyI18n() {
 // ============================================================================
 // 4. PERSISTENT PRO / DEVELOPER SETTINGS (localStorage) & UNDO SNAPSHOTS
 // ============================================================================
-const SETTINGS_STORAGE_KEY = 'drawx_settings_v1';
+const SETTINGS_STORAGE_KEY = 'drawx_settings_v2';
 
 function savePersistedSettings() {
   try {
@@ -7851,13 +8215,13 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Interactive vertex handles at every arc/line junction (click to edit corner angle!)
+        // Interactive vertex handles at every arc/line junction (shown on selected shape or angle-edited vertices)
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = s.segmentsPx.length > 14;
           s.segmentsPx.forEach((sg, vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle && s.segmentsPx.length > 10) return;
+            if (!isSel && !hasEditedAngle) return;
             const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
             const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7) : 5.5;
@@ -7951,14 +8315,13 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: always easy to click (13px hit zone!) & visible on simple polygons (<=10 pts) even before selecting!
+        // Control point handles: show on selected shape (plus any edited-angle vertex) to keep multi-part drawings clean!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
-          const showUnselectedSimple = scrPts.length <= 10;
           scrPts.forEach(([vx, vy], vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle && !showUnselectedSimple) return;
+            if (!isSel && !hasEditedAngle) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
             const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7.0) : 5.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
@@ -8845,7 +9208,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.closing = 2;
   state.fidelity = 5;
   state.minCurveAngleDeg = 10;
-  state.minAreaPct = 0.35;
+  state.minAreaPct = 0.15;
   state.rectify90 = true;
   state.autoCircle = true;
   state.arcsAndLines = false;
@@ -8862,8 +9225,8 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.valFidelity.textContent = '5 / 10';
   els.sliderMinAngle.value = '10';
   els.valMinAngle.textContent = '10°';
-  els.sliderMinArea.value = '0.35';
-  els.valMinArea.textContent = '0.35%';
+  els.sliderMinArea.value = '0.15';
+  els.valMinArea.textContent = '0.15%';
   els.chkAutoLevel.checked = true;
   els.chkInvert.checked = false;
   els.chkShowMask.checked = false;

@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=21';
+} from './vision.js?v=24';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=21';
+} from './dxf.js?v=24';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -403,7 +403,7 @@ const state = {
   closing: 2,
   fidelity: 5,
   minCurveAngleDeg: 10,
-  minAreaPct: 0.35,
+  minAreaPct: 0.15,
   rectify90: true,
   autoCircle: true,
   arcsAndLines: false,
@@ -589,7 +589,7 @@ function applyI18n() {
 // ============================================================================
 // 4. PERSISTENT PRO / DEVELOPER SETTINGS (localStorage) & UNDO SNAPSHOTS
 // ============================================================================
-const SETTINGS_STORAGE_KEY = 'drawx_settings_v1';
+const SETTINGS_STORAGE_KEY = 'drawx_settings_v2';
 
 function savePersistedSettings() {
   try {
@@ -1696,13 +1696,13 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Interactive vertex handles at every arc/line junction (click to edit corner angle!)
+        // Interactive vertex handles at every arc/line junction (shown on selected shape or angle-edited vertices)
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = s.segmentsPx.length > 14;
           s.segmentsPx.forEach((sg, vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle && s.segmentsPx.length > 10) return;
+            if (!isSel && !hasEditedAngle) return;
             const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
             const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7) : 5.5;
@@ -1796,14 +1796,13 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: always easy to click (13px hit zone!) & visible on simple polygons (<=10 pts) even before selecting!
+        // Control point handles: show on selected shape (plus any edited-angle vertex) to keep multi-part drawings clean!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
-          const showUnselectedSimple = scrPts.length <= 10;
           scrPts.forEach(([vx, vy], vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle && !showUnselectedSimple) return;
+            if (!isSel && !hasEditedAngle) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
             const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7.0) : 5.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
@@ -2690,7 +2689,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.closing = 2;
   state.fidelity = 5;
   state.minCurveAngleDeg = 10;
-  state.minAreaPct = 0.35;
+  state.minAreaPct = 0.15;
   state.rectify90 = true;
   state.autoCircle = true;
   state.arcsAndLines = false;
@@ -2707,8 +2706,8 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.valFidelity.textContent = '5 / 10';
   els.sliderMinAngle.value = '10';
   els.valMinAngle.textContent = '10°';
-  els.sliderMinArea.value = '0.35';
-  els.valMinArea.textContent = '0.35%';
+  els.sliderMinArea.value = '0.15';
+  els.valMinArea.textContent = '0.15%';
   els.chkAutoLevel.checked = true;
   els.chkInvert.checked = false;
   els.chkShowMask.checked = false;
