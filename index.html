@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <!-- MINIMAL SWISS TOPBAR -->
@@ -66,8 +66,15 @@
     <!-- CLEAN SIDEBAR (HIDDEN BOTTOM SHEET ON PHONE; LEFT SIDEBAR ON DESKTOP) -->
     <aside class="sidebar" id="appSidebar">
       <div class="mobile-sheet-header mobile-only">
-        <strong data-i18n="mobSettingsTitle">AJUSTES Y OPCIONES</strong>
-        <button type="button" class="mob-sheet-close" id="btnCloseMobSheet" aria-label="Cerrar ajustes">✕</button>
+        <strong data-i18n="mobSettingsTitle">AJUSTES</strong>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="lang-switch mob-lang-switch" aria-label="Language">
+            <button type="button" class="lang-btn active" data-lang="es">ES</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="nl">NL</button>
+          </div>
+          <button type="button" class="mob-sheet-close" id="btnCloseMobSheet" aria-label="Cerrar ajustes">✕</button>
+        </div>
       </div>
       <input type="file" id="fileInputImage" accept="image/*" hidden />
       <input type="file" id="fileInputCamera" accept="image/*" capture="environment" hidden />
@@ -282,23 +289,9 @@
       </div>
     </aside>
 
-    <!-- SPLIT VIEWPORTS: CLEAN PHOTO + CLEAN DXF -->
-    <section class="viewports" id="viewportsSection" data-mob-view="photo">
-      <!-- MOBILE VIEW SWITCHER (ONLY VISIBLE ON PHONE) -->
-      <div class="mobile-view-tabs mobile-only" id="mobileViewTabs">
-        <button type="button" class="mob-view-tab active" data-mob-tab="photo">
-          <span class="type-num">01</span>
-          <span data-i18n="mobTabPhoto">DIBUJO</span>
-        </button>
-        <button type="button" class="mob-view-tab" data-mob-tab="dxf">
-          <span class="type-num">02</span>
-          <span data-i18n="mobTabDxf">VER DXF</span>
-        </button>
-        <button type="button" class="mob-view-tab" data-mob-tab="split">
-          <span data-i18n="mobTabSplit">DOBLE</span>
-        </button>
-      </div>
-      <!-- LEFT VIEWPORT: FOTO -->
+    <!-- SPLIT VIEWPORTS ON DESKTOP; SINGLE FULL-SCREEN UNIFIED CANVAS ON PHONE -->
+    <section class="viewports" id="viewportsSection">
+      <!-- LEFT VIEWPORT: FOTO + CAD OUTPUT (UNIFIED FULL-SCREEN ON PHONE) -->
       <div class="viewport-card" id="cardImage">
         <div class="viewport-header">
           <div>
@@ -320,6 +313,11 @@
         <div class="canvas-stage-wrapper" id="imageStageWrapper">
           <canvas id="imageCanvas"></canvas>
           <svg id="imageOverlaySvg" class="overlay-svg"></svg>
+
+          <!-- MOBILE LEFT DOT ("BOLITA A LA IZQUIERDA"): TOGGLES PHOTO + OUTPUT vs CLEAN CAD OUTPUT IN THE SAME FULL-SCREEN VIEW -->
+          <button type="button" class="mob-photo-dot mobile-only" id="btnMobPhotoDot" aria-pressed="false" title="Alternar Foto + CAD / Solo resultado CAD">
+            <span class="mob-photo-dot-core"></span>
+          </button>
 
           <!-- PERSPECTIVE WARP BAR -->
           <div id="perspectiveBar" class="floating-action-bar" hidden>
@@ -447,38 +445,37 @@
       </div>
     </section>
 
-    <!-- MOBILE BOTTOM HERO ACTION BAR: UPLOAD/PHOTO + DOWNLOAD DXF + SHARE (WHATSAPP) + HIDDEN SETTINGS GEAR -->
-    <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones rápidas móvil">
+    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + SHARE/DOWNLOAD DXF + SETTINGS -->
+    <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones móvil">
       <button type="button" class="mob-hero-btn mob-upload-btn" id="btnMobUpload">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
           <circle cx="12" cy="13" r="4" />
         </svg>
-        <span data-i18n="mobBtnUpload">FOTO / SUBIR</span>
-      </button>
-
-      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
-          <path d="M12 4v12" />
-          <polyline points="6 10 12 16 18 10" />
-          <path d="M4 20h16" />
-        </svg>
-        <span>.DXF</span>
+        <span data-i18n="mobBtnUpload">FOTO</span>
       </button>
 
       <button type="button" class="mob-hero-btn mob-share-btn" id="btnMobShare">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
           <circle cx="18" cy="5" r="3" />
           <circle cx="6" cy="12" r="3" />
           <circle cx="18" cy="19" r="3" />
           <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
           <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
         </svg>
-        <span data-i18n="mobBtnShare">ENVIAR</span>
+        <span data-i18n="mobBtnShare">ENVIAR .DXF</span>
+      </button>
+
+      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload" aria-label="Descargar DXF" title="Descargar .DXF">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
+          <path d="M12 4v12" />
+          <polyline points="6 10 12 16 18 10" />
+          <path d="M4 20h16" />
+        </svg>
       </button>
 
       <button type="button" class="mob-hero-btn mob-settings-btn" id="btnMobSettings" aria-label="Ajustes">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
@@ -594,6 +591,6 @@
   <!-- TOAST -->
   <div id="toastBanner" class="toast-banner" hidden></div>
 
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=19"></script>
 </body>
 </html>

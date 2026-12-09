@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=17';
+} from './vision.js?v=19';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=17';
+} from './dxf.js?v=19';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -35,12 +35,9 @@ const I18N = {
     btnDownloadDxf: 'DESCARGAR .DXF',
     btnShareDxf: 'COMPARTIR',
     btnShareDxfFull: 'COMPARTIR .DXF (WHATSAPP)',
-    mobSettingsTitle: 'AJUSTES Y OPCIONES',
-    mobTabPhoto: 'DIBUJO',
-    mobTabDxf: 'VER DXF',
-    mobTabSplit: 'DOBLE',
-    mobBtnUpload: 'FOTO / SUBIR',
-    mobBtnShare: 'ENVIAR',
+    mobSettingsTitle: 'AJUSTES',
+    mobBtnUpload: 'FOTO',
+    mobBtnShare: 'ENVIAR .DXF',
     sec01Title: '01 / Subir Dibujo',
     btnReset: 'Restaurar todo',
     uploadTitle: 'SUBIR O HACER FOTO',
@@ -154,12 +151,9 @@ const I18N = {
     btnDownloadDxf: 'DOWNLOAD .DXF',
     btnShareDxf: 'SHARE',
     btnShareDxfFull: 'SHARE .DXF (WHATSAPP)',
-    mobSettingsTitle: 'SETTINGS & OPTIONS',
-    mobTabPhoto: 'DRAWING',
-    mobTabDxf: 'VIEW DXF',
-    mobTabSplit: 'SPLIT',
-    mobBtnUpload: 'PHOTO / UPLOAD',
-    mobBtnShare: 'SHARE',
+    mobSettingsTitle: 'SETTINGS',
+    mobBtnUpload: 'PHOTO',
+    mobBtnShare: 'SHARE .DXF',
     sec01Title: '01 / Upload Drawing',
     btnReset: 'Reset all',
     uploadTitle: 'UPLOAD OR TAKE PHOTO',
@@ -271,12 +265,9 @@ const I18N = {
     btnDownloadDxf: 'DOWNLOAD .DXF',
     btnShareDxf: 'DELEN',
     btnShareDxfFull: 'DEEL .DXF (WHATSAPP)',
-    mobSettingsTitle: 'INSTELLINGEN & OPTIES',
-    mobTabPhoto: 'TEKENING',
-    mobTabDxf: 'BEKIJK DXF',
-    mobTabSplit: 'DUBBEL',
-    mobBtnUpload: 'FOTO / UPLOAD',
-    mobBtnShare: 'DELEN',
+    mobSettingsTitle: 'OPTIES',
+    mobBtnUpload: 'FOTO',
+    mobBtnShare: 'DEEL .DXF',
     sec01Title: '01 / Tekening Uploaden',
     btnReset: 'Alles resetten',
     uploadTitle: 'FOTO UPLOADEN OF MAKEN',
@@ -448,7 +439,7 @@ const state = {
 
   cadModel: null,
   advancedOpen: false,
-  mobileView: 'photo',
+  mobCleanCadMode: false,
   mobileSheetOpen: false
 };
 
@@ -463,6 +454,7 @@ const els = {
   mobileSheetBackdrop: document.getElementById('mobileSheetBackdrop'),
   viewportsSection: document.getElementById('viewportsSection'),
   btnMobSettings: document.getElementById('btnMobSettings'),
+  btnMobPhotoDot: document.getElementById('btnMobPhotoDot'),
   uploadDropzone: document.getElementById('uploadDropzone'),
   emptyStagePrompt: document.getElementById('emptyStagePrompt'),
   imageStageWrapper: document.getElementById('imageStageWrapper'),
@@ -1444,7 +1436,8 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
+  const pad = cw <= 900 ? 8 : 32;
+  const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
   const oy = (ch - ih * scale) * 0.5 + state.imgPan[1];
@@ -1513,14 +1506,40 @@ function renderLeftImageCanvasAndOverlay() {
     return;
   }
 
-  const drawSrc = state.showImgMask && state.maskCanvas ? state.maskCanvas : state.workingCanvas;
-  ctx.save();
-  ctx.imageSmoothingEnabled = !state.showImgMask;
-  ctx.drawImage(drawSrc, tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
-  ctx.strokeStyle = '#141414';
-  ctx.lineWidth = 1.25;
-  ctx.strokeRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
-  ctx.restore();
+  if (state.mobCleanCadMode) {
+    // Unified full-screen Clean CAD / DXF Output mode (toggled by left dot on mobile!)
+    ctx.save();
+    ctx.fillStyle = '#FAF8F3';
+    ctx.fillRect(0, 0, tr.cw, tr.ch);
+    const gridStep = Math.max(20, Math.round(32 * Math.min(2, Math.max(0.6, state.imgZoom))));
+    ctx.strokeStyle = '#EAE5DA';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gx = ((tr.ox % gridStep) + gridStep) % gridStep; gx < tr.cw; gx += gridStep) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, tr.ch);
+    }
+    for (let gy = ((tr.oy % gridStep) + gridStep) % gridStep; gy < tr.ch; gy += gridStep) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(tr.cw, gy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    const drawSrc = state.showImgMask && state.maskCanvas ? state.maskCanvas : state.workingCanvas;
+    ctx.save();
+    // White architectural paper backing + softened photo opacity (tracing-paper effect) so CAD lines & measures pop clearly!
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.globalAlpha = state.showImgMask ? 1.0 : 0.42;
+    ctx.imageSmoothingEnabled = !state.showImgMask;
+    ctx.drawImage(drawSrc, tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.globalAlpha = 1.0;
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.restore();
+  }
 
   let html = '';
   const unitSuffix = state.calibrated ? 'mm' : 'px';
@@ -2689,7 +2708,12 @@ els.imageOverlaySvg.addEventListener('dblclick', (e) => {
     const eIdx = parseInt(edgeEl.getAttribute('data-edge-idx'), 10);
     const shape = state.shapes.find((s) => s.id === sid);
     if (shape) addControlPointOnEdge(shape, eIdx, imgPt);
+    return;
   }
+  // Double-tap / double-click on empty area resets zoom to fit full screen
+  state.imgZoom = 1;
+  state.imgPan = [0, 0];
+  renderLeftImageCanvasAndOverlay();
 });
 
 els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
@@ -2847,7 +2871,8 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     const ch = els.imageStageWrapper.clientHeight || 500;
     const iw = state.workingCanvas.width;
     const ih = state.workingCanvas.height;
-    const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
+    const pad = cw <= 900 ? 8 : 32;
+    const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
     const newScale = fitScale * newZoom;
 
     state.imgPan = [
@@ -3175,7 +3200,7 @@ document.getElementById('btnPlanDownloadDxf').addEventListener('click', download
 document.getElementById('btnTopShareDxf').addEventListener('click', shareCurrentDxf);
 document.getElementById('btnSidebarShareDxf').addEventListener('click', shareCurrentDxf);
 
-// Mobile Hero Bottom Bar, Hidden Settings Bottom Sheet & View Switcher
+// Mobile Ultra-Minimal Bottom Bar, Hidden Settings Sheet & Left Toggle Dot ("bolita")
 function setMobileSheetOpen(open) {
   state.mobileSheetOpen = Boolean(open);
   if (els.appSidebar) els.appSidebar.classList.toggle('mob-open', state.mobileSheetOpen);
@@ -3183,18 +3208,14 @@ function setMobileSheetOpen(open) {
   if (els.btnMobSettings) els.btnMobSettings.classList.toggle('active', state.mobileSheetOpen);
 }
 
-function setMobileView(view) {
-  state.mobileView = view;
-  if (els.viewportsSection) els.viewportsSection.setAttribute('data-mob-view', view);
-  document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-mob-tab') === view);
+if (els.btnMobPhotoDot) {
+  els.btnMobPhotoDot.addEventListener('click', () => {
+    state.mobCleanCadMode = !state.mobCleanCadMode;
+    els.btnMobPhotoDot.classList.toggle('cad-only', state.mobCleanCadMode);
+    els.btnMobPhotoDot.setAttribute('aria-pressed', state.mobCleanCadMode ? 'true' : 'false');
+    renderLeftImageCanvasAndOverlay();
   });
-  requestAnimationFrame(() => updateAllViews());
 }
-
-document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => setMobileView(btn.getAttribute('data-mob-tab')));
-});
 
 document.getElementById('btnMobUpload').addEventListener('click', () => {
   setMobileSheetOpen(false);

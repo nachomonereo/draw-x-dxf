@@ -2073,10 +2073,11 @@ input[type="range"] {
 }
 
 /* ============================================================================
-   PHONE-FRIENDLY MOBILE WORKSPACE (<= 900px)
-   - Settings completely hidden by default inside slide-up bottom sheet
-   - Full-screen pinch-zoomable Detected Drawing & DXF on top
-   - Giant bottom bar: FOTO/SUBIR + .DXF + ENVIAR (WhatsApp) + Settings gear
+   ULTRA-MINIMAL FULL-SCREEN PHONE WORKSPACE (<= 900px)
+   - Drawing + CAD Output occupy 100% of the screen in ONE unified canvas
+   - Floating left dot ("bolita") toggles Photo + Output vs Clean CAD Output
+   - Slim bottom bar: FOTO (camera/upload) + ENVIAR .DXF (WhatsApp/share) + Download + Settings
+   - All settings completely hidden in slide-up bottom sheet
    ============================================================================ */
 @media (max-width: 900px) {
   body {
@@ -2089,61 +2090,26 @@ input[type="range"] {
     display: flex !important;
   }
 
+  /* Hide topbar, headers, right duplicate pane, and desktop zoom bars so drawing fills 100% of phone screen! */
+  .topbar,
   .desktop-only-btn,
-  .step-nav {
+  .step-nav,
+  #cardImage .viewport-header,
+  #cardDxf,
+  #cardImage .zoom-toolbar-2d {
     display: none !important;
-  }
-
-  .topbar {
-    height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 6px 0 0;
-  }
-
-  .brand-cell {
-    border-right: none;
-    padding: 0 10px;
-  }
-
-  .brand-mark {
-    padding: 5px 7px;
-    font-size: 11px;
-  }
-
-  .brand-text h1 {
-    font-size: 14.5px;
-  }
-
-  .subtitle {
-    font-size: 8px;
-  }
-
-  .header-actions {
-    padding: 0 4px;
-    border-top: none;
-  }
-
-  .lang-switch {
-    height: 30px;
-  }
-
-  .lang-btn {
-    font-size: 10px;
-    padding: 0 6px;
   }
 
   .workspace {
     display: flex;
     flex-direction: column;
     flex: 1;
+    height: 100dvh;
     min-height: 0;
     overflow: hidden;
     position: relative;
   }
 
-  /* VIEWPORTS ON TOP, FILLING ALL AVAILABLE PHONE SCREEN */
   .viewports {
     order: 1;
     flex: 1;
@@ -2154,130 +2120,64 @@ input[type="range"] {
     gap: 0;
   }
 
-  .mobile-view-tabs {
-    display: grid !important;
-    grid-template-columns: 1.15fr 1.15fr 0.85fr;
-    background-color: var(--color-secondary);
-    border-bottom: 1.5px solid var(--color-primary);
-    flex-shrink: 0;
-    height: 40px;
-  }
-
-  .mob-view-tab {
-    border: none;
-    border-right: 1px solid var(--color-border);
-    background-color: var(--color-tertiary);
-    color: var(--color-primary);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-
-  .mob-view-tab:last-child {
-    border-right: none;
-  }
-
-  .mob-view-tab.active {
-    background-color: var(--color-primary);
-    color: var(--color-secondary);
-  }
-
-  .mob-view-tab.active .type-num {
-    background-color: var(--color-accent);
-    color: #FFFFFF;
-    border-color: #FFFFFF;
-  }
-
-  .viewports[data-mob-view="photo"] #cardImage {
+  #cardImage {
     display: flex;
     flex: 1;
     min-height: 0;
-  }
-
-  .viewports[data-mob-view="photo"] #cardDxf {
-    display: none;
-  }
-
-  .viewports[data-mob-view="dxf"] #cardImage {
-    display: none;
-  }
-
-  .viewports[data-mob-view="dxf"] #cardDxf {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .viewports[data-mob-view="split"] #cardImage,
-  .viewports[data-mob-view="split"] #cardDxf {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .viewports[data-mob-view="split"] #cardImage {
-    border-bottom: 2px solid var(--color-primary);
-  }
-
-  .viewport-card {
     border: none;
     box-shadow: none;
   }
 
-  .viewport-header {
-    padding: 6px 10px;
+  .canvas-stage-wrapper {
+    background-color: #FAF8F3;
+    background-image: none;
   }
 
-  .viewport-header h3 {
-    font-size: 12.5px;
+  /* "LA BOLITA A LA IZQUIERDA": toggles Photo + CAD vs Clean CAD Output in the same full-screen view */
+  .mob-photo-dot {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    left: 14px;
+    z-index: 38;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.96);
+    border: 2.5px solid var(--color-primary);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 120ms ease, background-color 150ms ease;
   }
 
-  .zoom-toolbar-2d {
-    bottom: 8px;
-    right: 8px;
+  .mob-photo-dot:active {
+    transform: scale(0.92);
   }
 
-  .zoom-btn {
-    padding: 7px 9px;
-    font-size: 12.5px;
+  .mob-photo-dot-core {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    transition: all 160ms ease;
   }
 
-  .zoom-badge {
-    font-size: 12px;
-    min-width: 48px;
-    padding: 0 7px;
+  .mob-photo-dot.cad-only {
+    background-color: #FAF8F3;
   }
 
-  .dims-overlay-3d {
-    top: 8px;
-    left: 8px;
-    padding: 4px 8px;
-    font-size: 11.5px;
-  }
-
-  .piece-hud {
-    bottom: 48px;
-    left: 8px;
-    right: 8px;
-    padding: 7px 10px;
-  }
-
-  #dxfHudTitle {
-    font-size: 15px;
-  }
-
-  #dxfHudDesc {
-    font-size: 12.5px;
+  .mob-photo-dot.cad-only .mob-photo-dot-core {
+    width: 18px;
+    height: 18px;
+    background-color: transparent;
+    border: 3px solid var(--color-accent);
   }
 
   .quick-measure-popover {
     min-width: 0;
-    width: min(290px, calc(100vw - 20px));
+    width: min(286px, calc(100vw - 20px));
     padding: 10px 11px;
   }
 
@@ -2287,13 +2187,13 @@ input[type="range"] {
     min-width: 0;
   }
 
-  /* GIANT HERO BOTTOM BAR: UPLOAD/PHOTO + DOWNLOAD DXF + SHARE (WHATSAPP) + GEAR */
+  /* ULTRA-MINIMAL SLIM BOTTOM BAR */
   .mobile-bottom-bar {
     order: 2;
     display: grid !important;
-    grid-template-columns: 1.35fr 0.9fr 1fr 48px;
+    grid-template-columns: 1fr 1.25fr 46px 46px;
     gap: 6px;
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background-color: var(--color-secondary);
     border-top: 2px solid var(--color-primary);
     flex-shrink: 0;
@@ -2301,16 +2201,16 @@ input[type="range"] {
   }
 
   .mob-hero-btn {
-    height: 50px;
+    height: 46px;
     border: 2px solid var(--color-primary);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
     letter-spacing: 0.02em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
     cursor: pointer;
     padding: 0 8px;
     white-space: nowrap;
@@ -2325,14 +2225,15 @@ input[type="range"] {
     color: var(--color-secondary);
   }
 
-  .mob-download-btn {
-    background-color: var(--color-accent);
-    color: #FFFFFF;
-  }
-
   .mob-share-btn {
     background-color: var(--color-cad-green);
     color: #FFFFFF;
+  }
+
+  .mob-download-btn {
+    background-color: var(--color-accent);
+    color: #FFFFFF;
+    padding: 0;
   }
 
   .mob-settings-btn {
@@ -2360,7 +2261,7 @@ input[type="range"] {
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 78dvh;
+    max-height: 80dvh;
     z-index: 700;
     background-color: var(--color-secondary);
     border-right: none;
@@ -2383,7 +2284,7 @@ input[type="range"] {
     z-index: 15;
     background-color: var(--color-primary);
     color: var(--color-secondary);
-    padding: 10px 14px;
+    padding: 10px 12px;
     align-items: center;
     justify-content: space-between;
     font-family: var(--font-mono);
@@ -2392,13 +2293,18 @@ input[type="range"] {
     flex-shrink: 0;
   }
 
+  .mob-lang-switch {
+    height: 28px;
+    border-color: #FFFFFF;
+  }
+
   .mob-sheet-close {
     background: var(--color-accent);
     color: #FFFFFF;
     border: 1.5px solid #FFFFFF;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
@@ -2407,8 +2313,8 @@ input[type="range"] {
   }
 
   .toast-banner {
-    top: 56px;
-    left: 12px;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    left: 64px;
     right: 12px;
     text-align: center;
   }

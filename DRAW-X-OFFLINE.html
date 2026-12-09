@@ -2085,10 +2085,11 @@ input[type="range"] {
 }
 
 /* ============================================================================
-   PHONE-FRIENDLY MOBILE WORKSPACE (<= 900px)
-   - Settings completely hidden by default inside slide-up bottom sheet
-   - Full-screen pinch-zoomable Detected Drawing & DXF on top
-   - Giant bottom bar: FOTO/SUBIR + .DXF + ENVIAR (WhatsApp) + Settings gear
+   ULTRA-MINIMAL FULL-SCREEN PHONE WORKSPACE (<= 900px)
+   - Drawing + CAD Output occupy 100% of the screen in ONE unified canvas
+   - Floating left dot ("bolita") toggles Photo + Output vs Clean CAD Output
+   - Slim bottom bar: FOTO (camera/upload) + ENVIAR .DXF (WhatsApp/share) + Download + Settings
+   - All settings completely hidden in slide-up bottom sheet
    ============================================================================ */
 @media (max-width: 900px) {
   body {
@@ -2101,61 +2102,26 @@ input[type="range"] {
     display: flex !important;
   }
 
+  /* Hide topbar, headers, right duplicate pane, and desktop zoom bars so drawing fills 100% of phone screen! */
+  .topbar,
   .desktop-only-btn,
-  .step-nav {
+  .step-nav,
+  #cardImage .viewport-header,
+  #cardDxf,
+  #cardImage .zoom-toolbar-2d {
     display: none !important;
-  }
-
-  .topbar {
-    height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 6px 0 0;
-  }
-
-  .brand-cell {
-    border-right: none;
-    padding: 0 10px;
-  }
-
-  .brand-mark {
-    padding: 5px 7px;
-    font-size: 11px;
-  }
-
-  .brand-text h1 {
-    font-size: 14.5px;
-  }
-
-  .subtitle {
-    font-size: 8px;
-  }
-
-  .header-actions {
-    padding: 0 4px;
-    border-top: none;
-  }
-
-  .lang-switch {
-    height: 30px;
-  }
-
-  .lang-btn {
-    font-size: 10px;
-    padding: 0 6px;
   }
 
   .workspace {
     display: flex;
     flex-direction: column;
     flex: 1;
+    height: 100dvh;
     min-height: 0;
     overflow: hidden;
     position: relative;
   }
 
-  /* VIEWPORTS ON TOP, FILLING ALL AVAILABLE PHONE SCREEN */
   .viewports {
     order: 1;
     flex: 1;
@@ -2166,130 +2132,64 @@ input[type="range"] {
     gap: 0;
   }
 
-  .mobile-view-tabs {
-    display: grid !important;
-    grid-template-columns: 1.15fr 1.15fr 0.85fr;
-    background-color: var(--color-secondary);
-    border-bottom: 1.5px solid var(--color-primary);
-    flex-shrink: 0;
-    height: 40px;
-  }
-
-  .mob-view-tab {
-    border: none;
-    border-right: 1px solid var(--color-border);
-    background-color: var(--color-tertiary);
-    color: var(--color-primary);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-
-  .mob-view-tab:last-child {
-    border-right: none;
-  }
-
-  .mob-view-tab.active {
-    background-color: var(--color-primary);
-    color: var(--color-secondary);
-  }
-
-  .mob-view-tab.active .type-num {
-    background-color: var(--color-accent);
-    color: #FFFFFF;
-    border-color: #FFFFFF;
-  }
-
-  .viewports[data-mob-view="photo"] #cardImage {
+  #cardImage {
     display: flex;
     flex: 1;
     min-height: 0;
-  }
-
-  .viewports[data-mob-view="photo"] #cardDxf {
-    display: none;
-  }
-
-  .viewports[data-mob-view="dxf"] #cardImage {
-    display: none;
-  }
-
-  .viewports[data-mob-view="dxf"] #cardDxf {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .viewports[data-mob-view="split"] #cardImage,
-  .viewports[data-mob-view="split"] #cardDxf {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .viewports[data-mob-view="split"] #cardImage {
-    border-bottom: 2px solid var(--color-primary);
-  }
-
-  .viewport-card {
     border: none;
     box-shadow: none;
   }
 
-  .viewport-header {
-    padding: 6px 10px;
+  .canvas-stage-wrapper {
+    background-color: #FAF8F3;
+    background-image: none;
   }
 
-  .viewport-header h3 {
-    font-size: 12.5px;
+  /* "LA BOLITA A LA IZQUIERDA": toggles Photo + CAD vs Clean CAD Output in the same full-screen view */
+  .mob-photo-dot {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    left: 14px;
+    z-index: 38;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.96);
+    border: 2.5px solid var(--color-primary);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 120ms ease, background-color 150ms ease;
   }
 
-  .zoom-toolbar-2d {
-    bottom: 8px;
-    right: 8px;
+  .mob-photo-dot:active {
+    transform: scale(0.92);
   }
 
-  .zoom-btn {
-    padding: 7px 9px;
-    font-size: 12.5px;
+  .mob-photo-dot-core {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    transition: all 160ms ease;
   }
 
-  .zoom-badge {
-    font-size: 12px;
-    min-width: 48px;
-    padding: 0 7px;
+  .mob-photo-dot.cad-only {
+    background-color: #FAF8F3;
   }
 
-  .dims-overlay-3d {
-    top: 8px;
-    left: 8px;
-    padding: 4px 8px;
-    font-size: 11.5px;
-  }
-
-  .piece-hud {
-    bottom: 48px;
-    left: 8px;
-    right: 8px;
-    padding: 7px 10px;
-  }
-
-  #dxfHudTitle {
-    font-size: 15px;
-  }
-
-  #dxfHudDesc {
-    font-size: 12.5px;
+  .mob-photo-dot.cad-only .mob-photo-dot-core {
+    width: 18px;
+    height: 18px;
+    background-color: transparent;
+    border: 3px solid var(--color-accent);
   }
 
   .quick-measure-popover {
     min-width: 0;
-    width: min(290px, calc(100vw - 20px));
+    width: min(286px, calc(100vw - 20px));
     padding: 10px 11px;
   }
 
@@ -2299,13 +2199,13 @@ input[type="range"] {
     min-width: 0;
   }
 
-  /* GIANT HERO BOTTOM BAR: UPLOAD/PHOTO + DOWNLOAD DXF + SHARE (WHATSAPP) + GEAR */
+  /* ULTRA-MINIMAL SLIM BOTTOM BAR */
   .mobile-bottom-bar {
     order: 2;
     display: grid !important;
-    grid-template-columns: 1.35fr 0.9fr 1fr 48px;
+    grid-template-columns: 1fr 1.25fr 46px 46px;
     gap: 6px;
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background-color: var(--color-secondary);
     border-top: 2px solid var(--color-primary);
     flex-shrink: 0;
@@ -2313,16 +2213,16 @@ input[type="range"] {
   }
 
   .mob-hero-btn {
-    height: 50px;
+    height: 46px;
     border: 2px solid var(--color-primary);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
     letter-spacing: 0.02em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
     cursor: pointer;
     padding: 0 8px;
     white-space: nowrap;
@@ -2337,14 +2237,15 @@ input[type="range"] {
     color: var(--color-secondary);
   }
 
-  .mob-download-btn {
-    background-color: var(--color-accent);
-    color: #FFFFFF;
-  }
-
   .mob-share-btn {
     background-color: var(--color-cad-green);
     color: #FFFFFF;
+  }
+
+  .mob-download-btn {
+    background-color: var(--color-accent);
+    color: #FFFFFF;
+    padding: 0;
   }
 
   .mob-settings-btn {
@@ -2372,7 +2273,7 @@ input[type="range"] {
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 78dvh;
+    max-height: 80dvh;
     z-index: 700;
     background-color: var(--color-secondary);
     border-right: none;
@@ -2395,7 +2296,7 @@ input[type="range"] {
     z-index: 15;
     background-color: var(--color-primary);
     color: var(--color-secondary);
-    padding: 10px 14px;
+    padding: 10px 12px;
     align-items: center;
     justify-content: space-between;
     font-family: var(--font-mono);
@@ -2404,13 +2305,18 @@ input[type="range"] {
     flex-shrink: 0;
   }
 
+  .mob-lang-switch {
+    height: 28px;
+    border-color: #FFFFFF;
+  }
+
   .mob-sheet-close {
     background: var(--color-accent);
     color: #FFFFFF;
     border: 1.5px solid #FFFFFF;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
@@ -2419,8 +2325,8 @@ input[type="range"] {
   }
 
   .toast-banner {
-    top: 56px;
-    left: 12px;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    left: 64px;
     right: 12px;
     text-align: center;
   }
@@ -2491,8 +2397,15 @@ input[type="range"] {
     <!-- CLEAN SIDEBAR (HIDDEN BOTTOM SHEET ON PHONE; LEFT SIDEBAR ON DESKTOP) -->
     <aside class="sidebar" id="appSidebar">
       <div class="mobile-sheet-header mobile-only">
-        <strong data-i18n="mobSettingsTitle">AJUSTES Y OPCIONES</strong>
-        <button type="button" class="mob-sheet-close" id="btnCloseMobSheet" aria-label="Cerrar ajustes">✕</button>
+        <strong data-i18n="mobSettingsTitle">AJUSTES</strong>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="lang-switch mob-lang-switch" aria-label="Language">
+            <button type="button" class="lang-btn active" data-lang="es">ES</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="nl">NL</button>
+          </div>
+          <button type="button" class="mob-sheet-close" id="btnCloseMobSheet" aria-label="Cerrar ajustes">✕</button>
+        </div>
       </div>
       <input type="file" id="fileInputImage" accept="image/*" hidden />
       <input type="file" id="fileInputCamera" accept="image/*" capture="environment" hidden />
@@ -2707,23 +2620,9 @@ input[type="range"] {
       </div>
     </aside>
 
-    <!-- SPLIT VIEWPORTS: CLEAN PHOTO + CLEAN DXF -->
-    <section class="viewports" id="viewportsSection" data-mob-view="photo">
-      <!-- MOBILE VIEW SWITCHER (ONLY VISIBLE ON PHONE) -->
-      <div class="mobile-view-tabs mobile-only" id="mobileViewTabs">
-        <button type="button" class="mob-view-tab active" data-mob-tab="photo">
-          <span class="type-num">01</span>
-          <span data-i18n="mobTabPhoto">DIBUJO</span>
-        </button>
-        <button type="button" class="mob-view-tab" data-mob-tab="dxf">
-          <span class="type-num">02</span>
-          <span data-i18n="mobTabDxf">VER DXF</span>
-        </button>
-        <button type="button" class="mob-view-tab" data-mob-tab="split">
-          <span data-i18n="mobTabSplit">DOBLE</span>
-        </button>
-      </div>
-      <!-- LEFT VIEWPORT: FOTO -->
+    <!-- SPLIT VIEWPORTS ON DESKTOP; SINGLE FULL-SCREEN UNIFIED CANVAS ON PHONE -->
+    <section class="viewports" id="viewportsSection">
+      <!-- LEFT VIEWPORT: FOTO + CAD OUTPUT (UNIFIED FULL-SCREEN ON PHONE) -->
       <div class="viewport-card" id="cardImage">
         <div class="viewport-header">
           <div>
@@ -2745,6 +2644,11 @@ input[type="range"] {
         <div class="canvas-stage-wrapper" id="imageStageWrapper">
           <canvas id="imageCanvas"></canvas>
           <svg id="imageOverlaySvg" class="overlay-svg"></svg>
+
+          <!-- MOBILE LEFT DOT ("BOLITA A LA IZQUIERDA"): TOGGLES PHOTO + OUTPUT vs CLEAN CAD OUTPUT IN THE SAME FULL-SCREEN VIEW -->
+          <button type="button" class="mob-photo-dot mobile-only" id="btnMobPhotoDot" aria-pressed="false" title="Alternar Foto + CAD / Solo resultado CAD">
+            <span class="mob-photo-dot-core"></span>
+          </button>
 
           <!-- PERSPECTIVE WARP BAR -->
           <div id="perspectiveBar" class="floating-action-bar" hidden>
@@ -2872,38 +2776,37 @@ input[type="range"] {
       </div>
     </section>
 
-    <!-- MOBILE BOTTOM HERO ACTION BAR: UPLOAD/PHOTO + DOWNLOAD DXF + SHARE (WHATSAPP) + HIDDEN SETTINGS GEAR -->
-    <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones rápidas móvil">
+    <!-- ULTRA-MINIMAL MOBILE BOTTOM BAR: FOTO/UPLOAD + SHARE/DOWNLOAD DXF + SETTINGS -->
+    <nav class="mobile-bottom-bar mobile-only" id="mobileBottomBar" aria-label="Acciones móvil">
       <button type="button" class="mob-hero-btn mob-upload-btn" id="btnMobUpload">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
           <circle cx="12" cy="13" r="4" />
         </svg>
-        <span data-i18n="mobBtnUpload">FOTO / SUBIR</span>
-      </button>
-
-      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
-          <path d="M12 4v12" />
-          <polyline points="6 10 12 16 18 10" />
-          <path d="M4 20h16" />
-        </svg>
-        <span>.DXF</span>
+        <span data-i18n="mobBtnUpload">FOTO</span>
       </button>
 
       <button type="button" class="mob-hero-btn mob-share-btn" id="btnMobShare">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square">
           <circle cx="18" cy="5" r="3" />
           <circle cx="6" cy="12" r="3" />
           <circle cx="18" cy="19" r="3" />
           <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
           <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
         </svg>
-        <span data-i18n="mobBtnShare">ENVIAR</span>
+        <span data-i18n="mobBtnShare">ENVIAR .DXF</span>
+      </button>
+
+      <button type="button" class="mob-hero-btn mob-download-btn" id="btnMobDownload" aria-label="Descargar DXF" title="Descargar .DXF">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
+          <path d="M12 4v12" />
+          <polyline points="6 10 12 16 18 10" />
+          <path d="M4 20h16" />
+        </svg>
       </button>
 
       <button type="button" class="mob-hero-btn mob-settings-btn" id="btnMobSettings" aria-label="Ajustes">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
@@ -6041,12 +5944,9 @@ const I18N = {
     btnDownloadDxf: 'DESCARGAR .DXF',
     btnShareDxf: 'COMPARTIR',
     btnShareDxfFull: 'COMPARTIR .DXF (WHATSAPP)',
-    mobSettingsTitle: 'AJUSTES Y OPCIONES',
-    mobTabPhoto: 'DIBUJO',
-    mobTabDxf: 'VER DXF',
-    mobTabSplit: 'DOBLE',
-    mobBtnUpload: 'FOTO / SUBIR',
-    mobBtnShare: 'ENVIAR',
+    mobSettingsTitle: 'AJUSTES',
+    mobBtnUpload: 'FOTO',
+    mobBtnShare: 'ENVIAR .DXF',
     sec01Title: '01 / Subir Dibujo',
     btnReset: 'Restaurar todo',
     uploadTitle: 'SUBIR O HACER FOTO',
@@ -6160,12 +6060,9 @@ const I18N = {
     btnDownloadDxf: 'DOWNLOAD .DXF',
     btnShareDxf: 'SHARE',
     btnShareDxfFull: 'SHARE .DXF (WHATSAPP)',
-    mobSettingsTitle: 'SETTINGS & OPTIONS',
-    mobTabPhoto: 'DRAWING',
-    mobTabDxf: 'VIEW DXF',
-    mobTabSplit: 'SPLIT',
-    mobBtnUpload: 'PHOTO / UPLOAD',
-    mobBtnShare: 'SHARE',
+    mobSettingsTitle: 'SETTINGS',
+    mobBtnUpload: 'PHOTO',
+    mobBtnShare: 'SHARE .DXF',
     sec01Title: '01 / Upload Drawing',
     btnReset: 'Reset all',
     uploadTitle: 'UPLOAD OR TAKE PHOTO',
@@ -6277,12 +6174,9 @@ const I18N = {
     btnDownloadDxf: 'DOWNLOAD .DXF',
     btnShareDxf: 'DELEN',
     btnShareDxfFull: 'DEEL .DXF (WHATSAPP)',
-    mobSettingsTitle: 'INSTELLINGEN & OPTIES',
-    mobTabPhoto: 'TEKENING',
-    mobTabDxf: 'BEKIJK DXF',
-    mobTabSplit: 'DUBBEL',
-    mobBtnUpload: 'FOTO / UPLOAD',
-    mobBtnShare: 'DELEN',
+    mobSettingsTitle: 'OPTIES',
+    mobBtnUpload: 'FOTO',
+    mobBtnShare: 'DEEL .DXF',
     sec01Title: '01 / Tekening Uploaden',
     btnReset: 'Alles resetten',
     uploadTitle: 'FOTO UPLOADEN OF MAKEN',
@@ -6454,7 +6348,7 @@ const state = {
 
   cadModel: null,
   advancedOpen: false,
-  mobileView: 'photo',
+  mobCleanCadMode: false,
   mobileSheetOpen: false
 };
 
@@ -6469,6 +6363,7 @@ const els = {
   mobileSheetBackdrop: document.getElementById('mobileSheetBackdrop'),
   viewportsSection: document.getElementById('viewportsSection'),
   btnMobSettings: document.getElementById('btnMobSettings'),
+  btnMobPhotoDot: document.getElementById('btnMobPhotoDot'),
   uploadDropzone: document.getElementById('uploadDropzone'),
   emptyStagePrompt: document.getElementById('emptyStagePrompt'),
   imageStageWrapper: document.getElementById('imageStageWrapper'),
@@ -7450,7 +7345,8 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
+  const pad = cw <= 900 ? 8 : 32;
+  const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
   const oy = (ch - ih * scale) * 0.5 + state.imgPan[1];
@@ -7519,14 +7415,40 @@ function renderLeftImageCanvasAndOverlay() {
     return;
   }
 
-  const drawSrc = state.showImgMask && state.maskCanvas ? state.maskCanvas : state.workingCanvas;
-  ctx.save();
-  ctx.imageSmoothingEnabled = !state.showImgMask;
-  ctx.drawImage(drawSrc, tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
-  ctx.strokeStyle = '#141414';
-  ctx.lineWidth = 1.25;
-  ctx.strokeRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
-  ctx.restore();
+  if (state.mobCleanCadMode) {
+    // Unified full-screen Clean CAD / DXF Output mode (toggled by left dot on mobile!)
+    ctx.save();
+    ctx.fillStyle = '#FAF8F3';
+    ctx.fillRect(0, 0, tr.cw, tr.ch);
+    const gridStep = Math.max(20, Math.round(32 * Math.min(2, Math.max(0.6, state.imgZoom))));
+    ctx.strokeStyle = '#EAE5DA';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gx = ((tr.ox % gridStep) + gridStep) % gridStep; gx < tr.cw; gx += gridStep) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, tr.ch);
+    }
+    for (let gy = ((tr.oy % gridStep) + gridStep) % gridStep; gy < tr.ch; gy += gridStep) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(tr.cw, gy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    const drawSrc = state.showImgMask && state.maskCanvas ? state.maskCanvas : state.workingCanvas;
+    ctx.save();
+    // White architectural paper backing + softened photo opacity (tracing-paper effect) so CAD lines & measures pop clearly!
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.globalAlpha = state.showImgMask ? 1.0 : 0.42;
+    ctx.imageSmoothingEnabled = !state.showImgMask;
+    ctx.drawImage(drawSrc, tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.globalAlpha = 1.0;
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(tr.ox, tr.oy, tr.iw * tr.scale, tr.ih * tr.scale);
+    ctx.restore();
+  }
 
   let html = '';
   const unitSuffix = state.calibrated ? 'mm' : 'px';
@@ -8695,7 +8617,12 @@ els.imageOverlaySvg.addEventListener('dblclick', (e) => {
     const eIdx = parseInt(edgeEl.getAttribute('data-edge-idx'), 10);
     const shape = state.shapes.find((s) => s.id === sid);
     if (shape) addControlPointOnEdge(shape, eIdx, imgPt);
+    return;
   }
+  // Double-tap / double-click on empty area resets zoom to fit full screen
+  state.imgZoom = 1;
+  state.imgPan = [0, 0];
+  renderLeftImageCanvasAndOverlay();
 });
 
 els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
@@ -8853,7 +8780,8 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     const ch = els.imageStageWrapper.clientHeight || 500;
     const iw = state.workingCanvas.width;
     const ih = state.workingCanvas.height;
-    const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
+    const pad = cw <= 900 ? 8 : 32;
+    const fitScale = Math.max(0.05, Math.min((cw - pad) / iw, (ch - pad) / ih));
     const newScale = fitScale * newZoom;
 
     state.imgPan = [
@@ -9181,7 +9109,7 @@ document.getElementById('btnPlanDownloadDxf').addEventListener('click', download
 document.getElementById('btnTopShareDxf').addEventListener('click', shareCurrentDxf);
 document.getElementById('btnSidebarShareDxf').addEventListener('click', shareCurrentDxf);
 
-// Mobile Hero Bottom Bar, Hidden Settings Bottom Sheet & View Switcher
+// Mobile Ultra-Minimal Bottom Bar, Hidden Settings Sheet & Left Toggle Dot ("bolita")
 function setMobileSheetOpen(open) {
   state.mobileSheetOpen = Boolean(open);
   if (els.appSidebar) els.appSidebar.classList.toggle('mob-open', state.mobileSheetOpen);
@@ -9189,18 +9117,14 @@ function setMobileSheetOpen(open) {
   if (els.btnMobSettings) els.btnMobSettings.classList.toggle('active', state.mobileSheetOpen);
 }
 
-function setMobileView(view) {
-  state.mobileView = view;
-  if (els.viewportsSection) els.viewportsSection.setAttribute('data-mob-view', view);
-  document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-mob-tab') === view);
+if (els.btnMobPhotoDot) {
+  els.btnMobPhotoDot.addEventListener('click', () => {
+    state.mobCleanCadMode = !state.mobCleanCadMode;
+    els.btnMobPhotoDot.classList.toggle('cad-only', state.mobCleanCadMode);
+    els.btnMobPhotoDot.setAttribute('aria-pressed', state.mobCleanCadMode ? 'true' : 'false');
+    renderLeftImageCanvasAndOverlay();
   });
-  requestAnimationFrame(() => updateAllViews());
 }
-
-document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => setMobileView(btn.getAttribute('data-mob-tab')));
-});
 
 document.getElementById('btnMobUpload').addEventListener('click', () => {
   setMobileSheetOpen(false);
