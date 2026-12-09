@@ -592,19 +592,20 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
     if (s.isHole && !showHoles) continue;
 
     const isSel = s.id === selectedId;
-    const strokeCol = isSel ? '#141414' : s.isHole ? '#C83228' : '#1B4D89';
-    const fillCol = isSel ? (s.isHole ? '#C83228' : '#1B4D89') : s.isHole ? '#FFFFFF' : '#E8EEF5';
-    const fillOp = isSel ? (s.isHole ? 0.24 : 0.22) : s.isHole ? 0.85 : 0.35;
-    const sw = isSel ? strokeUnit * 2.1 : strokeUnit * 1.35;
+    const strokeCol = isSel ? '#8A4414' : '#A66332';
+    const fillCol = isSel ? '#B38B6D' : s.isHole ? '#FFFFFF' : '#F0E6DA';
+    const fillOp = isSel ? 0.22 : s.isHole ? 0.85 : 0.38;
+    const sw = isSel ? strokeUnit * 2.1 : strokeUnit * 1.45;
 
     if (s.circleMm) {
       const cx = s.circleMm.cx;
       const cy = -s.circleMm.cy;
       const r = s.circleMm.r;
-      const cStroke = s.lockedAxes && s.lockedAxes.d ? '#C83228' : strokeCol;
+      const isCircleEdited = Boolean(s.lockedAxes && s.lockedAxes.d);
+      const cStroke = isCircleEdited ? '#C83228' : strokeCol;
       html += `<circle class="svg-shape-hit" data-shape-id="${s.id}"
         cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}"
-        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${cStroke}" stroke-width="${sw.toFixed(3)}" />`;
+        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${cStroke}" stroke-width="${(isCircleEdited ? strokeUnit * 2.5 : sw).toFixed(3)}" />`;
       // Prominent center crosshair (+) & center dot
       const cr = Math.max(strokeUnit * 6, Math.min(r * 0.38, strokeUnit * 14));
       html += `<g pointer-events="none">

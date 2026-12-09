@@ -4823,19 +4823,20 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
     if (s.isHole && !showHoles) continue;
 
     const isSel = s.id === selectedId;
-    const strokeCol = isSel ? '#141414' : s.isHole ? '#C83228' : '#1B4D89';
-    const fillCol = isSel ? (s.isHole ? '#C83228' : '#1B4D89') : s.isHole ? '#FFFFFF' : '#E8EEF5';
-    const fillOp = isSel ? (s.isHole ? 0.24 : 0.22) : s.isHole ? 0.85 : 0.35;
-    const sw = isSel ? strokeUnit * 2.1 : strokeUnit * 1.35;
+    const strokeCol = isSel ? '#8A4414' : '#A66332';
+    const fillCol = isSel ? '#B38B6D' : s.isHole ? '#FFFFFF' : '#F0E6DA';
+    const fillOp = isSel ? 0.22 : s.isHole ? 0.85 : 0.38;
+    const sw = isSel ? strokeUnit * 2.1 : strokeUnit * 1.45;
 
     if (s.circleMm) {
       const cx = s.circleMm.cx;
       const cy = -s.circleMm.cy;
       const r = s.circleMm.r;
-      const cStroke = s.lockedAxes && s.lockedAxes.d ? '#C83228' : strokeCol;
+      const isCircleEdited = Boolean(s.lockedAxes && s.lockedAxes.d);
+      const cStroke = isCircleEdited ? '#C83228' : strokeCol;
       html += `<circle class="svg-shape-hit" data-shape-id="${s.id}"
         cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}"
-        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${cStroke}" stroke-width="${sw.toFixed(3)}" />`;
+        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${cStroke}" stroke-width="${(isCircleEdited ? strokeUnit * 2.5 : sw).toFixed(3)}" />`;
       // Prominent center crosshair (+) & center dot
       const cr = Math.max(strokeUnit * 6, Math.min(r * 0.38, strokeUnit * 14));
       html += `<g pointer-events="none">
@@ -6382,21 +6383,22 @@ function renderLeftImageCanvasAndOverlay() {
     return;
   }
 
-  // 2) Detected Shapes Overlay
+  // 2) Detected Shapes Overlay (Warm Brown #9A5523 so lines NEVER blend into black marker ink; edited/locked segments turn RED #C83228!)
   if (state.showImgOverlay && state.shapes.length > 0) {
     const activeShapes = state.shapes.filter((s) => !s.excluded);
     for (const s of activeShapes) {
       const isSel = s.id === state.selectedShapeId;
-      const stroke = isSel ? '#141414' : s.isHole ? '#C83228' : '#1B4D89';
-      const fill = s.isHole ? 'rgba(200, 50, 40, 0.14)' : 'rgba(27, 77, 137, 0.12)';
-      const sw = isSel ? 2.8 : 1.9;
+      const stroke = isSel ? '#8A4414' : '#A66332';
+      const fill = isSel ? 'rgba(154, 85, 35, 0.16)' : 'rgba(166, 99, 50, 0.09)';
+      const sw = isSel ? 3.2 : 2.3;
 
       if (s.circlePx) {
         const [cx, cy] = imgToScreen(s.circlePx.cx, s.circlePx.cy);
         const r = s.circlePx.r * tr.scale;
-        const cStroke = s.lockedAxes && s.lockedAxes.d ? '#C83228' : stroke;
+        const isCircleEdited = Boolean(s.lockedAxes && s.lockedAxes.d);
+        const cStroke = isCircleEdited ? '#C83228' : stroke;
         html += `<circle class="svg-shape-hit" data-img-shape-id="${s.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"
-          fill="${fill}" stroke="${cStroke}" stroke-width="${sw}" />`;
+          fill="${fill}" stroke="${cStroke}" stroke-width="${isCircleEdited ? 3.6 : sw}" />`;
 
         // Always draw clear circle center crosshair (+) and dot on the photo overlay
         const arm = Math.max(8, Math.min(18, r * 0.32));
@@ -6477,8 +6479,7 @@ function renderLeftImageCanvasAndOverlay() {
               (isRectLike
                 ? (isHoriz && locks.w) || (!isHoriz && locks.h)
                 : Boolean(locks.edges && locks.edges[ei]));
-            const isActiveRef =
-              isLockedSeg || (state.calibRef && state.calibRef.shapeId === s.id && state.calibRef.edgeIdx === ei);
+            const isActiveRef = Boolean(isLockedSeg);
             const txt = state.calibrated
               ? `${(lenPx * state.mmPerPx).toFixed(0)} ${unitSuffix}`
               : `${lenPx.toFixed(0)} px`;
@@ -6540,15 +6541,30 @@ function renderLeftImageCanvasAndOverlay() {
     }
   }
 
-  // 3) Active calibration reference line (Ruler or selected edge)
-  if (state.showImgMeasure && state.calibRef && state.activeTool !== 'addPoint' && state.activeTool !== 'delPoint') {
+  // 3) Active ruler or currently targeted edge (only RED when already edited/locked; dashed brown-amber while previewing!)
+  if (state.showImgMeasure && state.calibRef && state.activeTool !== 'addPoint') {
     const [x1, y1] = imgToScreen(state.calibRef.p1[0], state.calibRef.p1[1]);
     const [x2, y2] = imgToScreen(state.calibRef.p2[0], state.calibRef.p2[1]);
+    let refLocked = state.calibRef.type === 'ruler' && state.calibrated;
+    if (state.calibRef.shapeId) {
+      const refS = state.shapes.find((sh) => sh.id === state.calibRef.shapeId);
+      if (refS && refS.lockedAxes) {
+        if (refS.circlePx) refLocked = Boolean(refS.lockedAxes.d);
+        else if (['square', 'rectangle'].includes(refS.kind)) {
+          const isH = Math.abs(state.calibRef.p2[0] - state.calibRef.p1[0]) >= Math.abs(state.calibRef.p2[1] - state.calibRef.p1[1]);
+          refLocked = isH ? Boolean(refS.lockedAxes.w) : Boolean(refS.lockedAxes.h);
+        } else {
+          refLocked = Boolean(refS.lockedAxes.edges && refS.lockedAxes.edges[state.calibRef.edgeIdx || 0]);
+        }
+      }
+    }
+    const lineCol = refLocked ? '#C83228' : '#8A4414';
+    const dash = state.calibRef.type === 'ruler' || !refLocked ? '7 4' : 'none';
     html += `<g pointer-events="none">
       <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
-        stroke="#C83228" stroke-width="3.2" stroke-dasharray="${state.calibRef.type === 'ruler' ? '7 4' : 'none'}" />
-      <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="4.8" fill="#C83228" stroke="#FFFFFF" stroke-width="1.8" />
-      <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="4.8" fill="#C83228" stroke="#FFFFFF" stroke-width="1.8" />
+        stroke="${lineCol}" stroke-width="${refLocked ? '3.8' : '3.0'}" stroke-dasharray="${dash}" />
+      <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="4.8" fill="${lineCol}" stroke="#FFFFFF" stroke-width="1.8" />
+      <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="4.8" fill="${lineCol}" stroke="#FFFFFF" stroke-width="1.8" />
     </g>`;
     if (state.calibRef.type === 'ruler') {
       const mx = (x1 + x2) * 0.5;
@@ -6556,7 +6572,7 @@ function renderLeftImageCanvasAndOverlay() {
       const labelTxt = state.calibrated
         ? `${(state.calibRef.pxLen * state.mmPerPx).toFixed(1)} mm`
         : `${state.calibRef.pxLen.toFixed(0)} px`;
-      html += renderMeasurePillSvg(mx, my - 16, labelTxt, '__ruler__', 0, true);
+      html += renderMeasurePillSvg(mx, my - 18, labelTxt, '__ruler__', 0, refLocked);
     }
   }
 
