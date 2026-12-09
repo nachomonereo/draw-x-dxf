@@ -1714,6 +1714,16 @@ input[type="range"] {
   stroke: rgba(200, 50, 40, 0.45);
 }
 
+.svg-vertex-handle {
+  cursor: pointer;
+}
+
+.svg-vertex-handle:hover .svg-vertex-dot {
+  fill: #E07A00;
+  stroke: #141414;
+  stroke-width: 2.6;
+}
+
 .svg-measure-pill {
   cursor: pointer;
 }
@@ -2157,6 +2167,15 @@ input[type="range"] {
             <span class="qt-dot"></span>
             <span data-i18n="quickArcsLines">ARCOS Y LÍNEAS (CURVAS CAD)</span>
           </button>
+        </div>
+
+        <!-- FIDELITY SLIDER (OUTSIDE ADVANCED: higher = more curve points, lower = corners only) -->
+        <div class="control-group">
+          <div class="control-label">
+            <label for="sliderFidelity" data-i18n="lblFidelity">Fidelidad</label>
+            <span class="val-display" id="valFidelity">5 / 10</span>
+          </div>
+          <input type="range" id="sliderFidelity" min="1" max="10" step="1" value="5" />
         </div>
 
         <!-- CURVE MIN ANGLE SLIDER -->
@@ -3423,35 +3442,30 @@ function chaikinSmoothClosed(pts, iterations = 2) {
   return cur;
 }
 
-function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx = Infinity) {
+function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, minStepPx = 2.5) {
   if (spanPts.length <= 2) return spanPts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const out = [spanPts[0]];
-  let accAngle = 0;
-  let accLen = 0;
-  let prevDir = null;
+  let lastKeptDir = null;
 
   const limit = closed ? spanPts.length : spanPts.length - 1;
   for (let i = 1; i < limit; i++) {
-    const a = spanPts[i - 1];
+    const prevKept = out[out.length - 1];
     const b = spanPts[i];
     const c = spanPts[(i + 1) % spanPts.length];
-    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const l1 = Math.hypot(b[0] - prevKept[0], b[1] - prevKept[1]);
     const l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-    if (l1 < 0.35 || l2 < 0.35) continue;
+    if (l1 < minStepPx || l2 < 0.8) continue;
 
-    const dir1 = prevDir !== null ? prevDir : Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const dir1 = lastKeptDir !== null ? lastKeptDir : Math.atan2(b[1] - prevKept[1], b[0] - prevKept[0]);
     const dir2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
     let dTheta = Math.abs(dir2 - dir1);
     if (dTheta > Math.PI) dTheta = 2 * Math.PI - dTheta;
-    accAngle += (dTheta * 180) / Math.PI;
-    accLen += l1;
-    prevDir = dir2;
+    const turnDeg = (dTheta * 180) / Math.PI;
 
-    if (accAngle >= threshold || accLen >= maxSegLenPx) {
+    if (turnDeg >= threshold) {
       out.push(b);
-      accAngle = 0;
-      accLen = 0;
+      lastKeptDir = dir2;
     }
   }
 
@@ -3459,6 +3473,78 @@ function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx
     out.push(spanPts[spanPts.length - 1]);
   }
   return out;
+}
+
+// Collapse short hand-drawn corner chamfers (2 close dots around 1 blunt marker corner) into the exact intersection apex
+function collapseBluntCornerChamfers(pts, perim, tol) {
+  let cur = pts.slice();
+  const maxRel = 0.28 + tol * 0.032; // at tol=5 -> 0.44 of shorter neighbor
+  const maxPerimFrac = 0.038 + tol * 0.0065; // at tol=5 -> 7.05% of perimeter
+
+  for (let pass = 0; pass < 4; pass++) {
+    const n = cur.length;
+    if (n <= 3) break;
+    let merged = false;
+
+    for (let i = 0; i < n; i++) {
+      const iPrev = (i - 1 + n) % n;
+      const iNext = (i + 1) % n;
+      const iNext2 = (i + 2) % n;
+      const P = cur[iPrev];
+      const A = cur[i];
+      const B = cur[iNext];
+      const Q = cur[iNext2];
+
+      const lAB = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const lPA = Math.hypot(A[0] - P[0], A[1] - P[1]);
+      const lBQ = Math.hypot(Q[0] - B[0], Q[1] - B[1]);
+
+      if (lAB > perim * maxPerimFrac) continue;
+      if (lAB > Math.min(lPA, lBQ) * maxRel) continue;
+
+      // Check angle between incoming edge (P->A) and outgoing edge (B->Q)
+      const d1x = A[0] - P[0];
+      const d1y = A[1] - P[1];
+      const d2x = Q[0] - B[0];
+      const d2y = Q[1] - B[1];
+      if (lPA < 1e-4 || lBQ < 1e-4) continue;
+      const cosT = Math.max(-1, Math.min(1, (d1x * d2x + d1y * d2y) / (lPA * lBQ)));
+      const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
+      if (turnDeg < 22 || turnDeg > 158) continue;
+
+      // Compute exact line-line intersection of (P->A) and (B->Q)
+      const det = d1x * d2y - d1y * d2x;
+      if (Math.abs(det) < 1e-5) continue;
+      const t = ((B[0] - P[0]) * d2y - (B[1] - P[1]) * d2x) / det;
+      const ix = P[0] + t * d1x;
+      const iy = P[1] + t * d1y;
+
+      const midX = (A[0] + B[0]) * 0.5;
+      const midY = (A[1] + B[1]) * 0.5;
+      const distMid = Math.hypot(ix - midX, iy - midY);
+      const distA = Math.hypot(ix - A[0], iy - A[1]);
+      const distB = Math.hypot(ix - B[0], iy - B[1]);
+
+      // Accept only if intersection sits cleanly right at the real corner apex
+      if (distMid <= Math.max(12, lAB * 1.65) && distA <= Math.max(18, lAB * 2.1) && distB <= Math.max(18, lAB * 2.1)) {
+        const nextPts = [];
+        for (let k = 0; k < n; k++) {
+          if (k === i) {
+            nextPts.push([ix, iy]);
+          } else if (k === iNext) {
+            continue;
+          } else {
+            nextPts.push(cur[k]);
+          }
+        }
+        cur = nextPts;
+        merged = true;
+        break;
+      }
+    }
+    if (!merged) break;
+  }
+  return cur;
 }
 
 // Compute macroscopic turn angle at vertex i by walking EXACTLY lookDist px backward & forward (interpolated on edges!)
@@ -3507,14 +3593,15 @@ function computeMacroTurnDeg(pts, idx, lookDist) {
   return (Math.acos(cosT) * 180) / Math.PI;
 }
 
-function simplifyByMinAngle(pts, minAngleDeg) {
+function simplifyByMinAngle(pts, minAngleDeg, tolerance = 5) {
   if (pts.length <= 3) return pts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
+  const tol = Math.max(1, Math.min(15, tolerance));
   const perim = polygonPerimeter(pts);
-  const minCornerSeg = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 2.5;
-  const lookDist = Math.max(12, Math.min(26, perim * 0.03));
+  const minCornerSeg = tol >= 3 ? Math.max(5, Math.min(20, perim * (0.004 + tol * 0.0022))) : 2.0;
+  const lookDist = Math.max(10, Math.min(28, perim * 0.03));
 
-  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak — captures pentagons/hexagons while ignoring smooth curves!)
+  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak)
   const n = pts.length;
   const turnAt = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -3530,7 +3617,6 @@ function simplifyByMinAngle(pts, minAngleDeg) {
     const prevT = turnAt[prevIdx];
     const nextT = turnAt[nextIdx];
     if ((prevNear && turnAt[i] < prevT) || (nextNear && turnAt[i] < nextT)) continue;
-    // Only reject smooth arcs when BOTH close neighbors have nearly identical gentle curvature
     if (prevNear && nextNear && prevT > turnAt[i] * 0.85 && nextT > turnAt[i] * 0.85 && turnAt[i] < 52) continue;
     if (sharpIndices.length > 0) {
       const lastPt = pts[sharpIndices[sharpIndices.length - 1]];
@@ -3544,21 +3630,24 @@ function simplifyByMinAngle(pts, minAngleDeg) {
     sharpIndices.push(i);
   }
 
-  // Curve sampling step: tighter angle (~0.62x) & generous point spacing so curves stay silky & true to the drawing!
-  const curveAngleStep = Math.max(2, threshold * 0.62);
-  const maxCurveSegLen = Math.max(18, Math.min(60, perim / 24));
-
-  // Case A: Smooth closed curve (circle, oval, organic/freeform loop — NO sharp corners!)
+  // Case A: Pure smooth closed curve (circle, oval, organic flower — NO sharp corners!)
+  const minStepPx = Math.max(2.2, 1.4 + tol * 0.48);
+  const curveRdpEps = 0.25 + tol * 0.24; // keeps curves super faithful with minimum redundant control points
   if (sharpIndices.length === 0) {
-    const smooth = chaikinSmoothClosed(pts, 3);
-    const sampled = sampleSpanByTurnAngle(smooth, curveAngleStep, true, maxCurveSegLen);
-    return sampled.length >= 6 ? sampled : smooth;
+    const smooth = chaikinSmoothClosed(pts, 2);
+    const sampled = sampleSpanByTurnAngle(smooth, threshold, true, minStepPx);
+    const clean = rdpClosed(sampled.length >= 6 ? sampled : smooth, curveRdpEps);
+    return clean.length >= 6 ? clean : sampled;
   }
 
-  // Case B: Shape with sharp corners (straight sides AND/OR curved arcs like arched windows, curved panels, D-shapes!)
+  // Case B: Shape with sharp corners (straight hand-drawn edges stay 100% straight; genuine curves stay smooth!)
   const result = [];
   let hasAnyCurvedSpan = false;
   const k = sharpIndices.length;
+  // Tolerance controls how much hand-wobble is flattened to a straight edge vs treated as a real curve
+  const curveMinPx = 3.2 + tol * 1.25;             // at tol=5 -> 9.45 px
+  const curveMinRatio = 0.018 + tol * 0.0068;      // at tol=5 -> 5.2% of chord
+
   for (let s = 0; s < k; s++) {
     const startIdx = sharpIndices[s];
     const endIdx = sharpIndices[(s + 1) % k];
@@ -3580,18 +3669,17 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       if (d > maxDev) maxDev = d;
     }
 
-    // Even a gentle curve (>= 4 points & > 1.8% bow over chord) is preserved with rich smooth control points!
-    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(2.4, chordLen * 0.018);
+    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(curveMinPx, chordLen * curveMinRatio);
     let processedSpan;
     if (isCurvedSpan) {
       hasAnyCurvedSpan = true;
-      const smoothed = chaikinSmoothOpen(span, 3);
-      const spanMaxLen = Math.max(16, Math.min(48, chordLen / 8));
-      processedSpan = sampleSpanByTurnAngle(smoothed, curveAngleStep, false, spanMaxLen);
+      const smoothed = chaikinSmoothOpen(span, 2);
+      const angSampled = sampleSpanByTurnAngle(smoothed, threshold, false, minStepPx);
+      processedSpan = rdpOpen(angSampled, curveRdpEps);
     } else {
-      // Straight span between sharp corners (clean straight line without marker jitter)
-      const eps = Math.max(2.0, chordLen * 0.022 * Math.min(1.8, threshold / 12));
-      processedSpan = rdpOpen(span, eps);
+      // Straight span between sharp corners: cleanly simplify hand wobble!
+      const straightEps = Math.max(2.5, chordLen * (0.012 + tol * 0.0055));
+      processedSpan = rdpOpen(span, straightEps);
     }
 
     for (let j = 0; j < processedSpan.length - 1; j++) {
@@ -3601,8 +3689,9 @@ function simplifyByMinAngle(pts, minAngleDeg) {
 
   let kept = result.length >= 3 ? result : pts.slice();
 
-  // Only prune tiny corner micro-bevels on purely straight polygonal shapes (NEVER strip control points from curves!)
-  if (!hasAnyCurvedSpan && kept.length <= 12) {
+  // Prune tiny marker-corner micro-bevels & collapse blunt hand-drawn corner chamfers into exact apex corners
+  if (!hasAnyCurvedSpan && kept.length <= 18) {
+    kept = collapseBluntCornerChamfers(kept, perim, tol);
     for (let pass = 0; pass < 3; pass++) {
       if (kept.length <= 3) break;
       const pruned = [];
@@ -3620,7 +3709,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
         if (l1 < 1.5 || l2 < 1.5) continue;
         const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
         const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
-        if (turnDeg >= threshold) pruned.push(cur);
+        if (turnDeg >= Math.max(10, threshold)) pruned.push(cur);
       }
       if (pruned.length >= 3 && pruned.length < kept.length) {
         kept = pruned;
@@ -3676,15 +3765,19 @@ function tryFitLineOrArc(span, i0, i1, tol) {
     num += u * (u * u + v * v - halfLSq);
     den += 2 * u * u;
   }
-  if (den < 1e-6) return null;
+  if (den < 1e-6) {
+    return maxLineErr <= tol ? { type: 'line', p1: A, p2: B, bulgeScreen: 0 } : null;
+  }
 
   const h = num / den;
   const cx = mx + h * nx;
   const cy = my + h * ny;
   const r = Math.hypot(A[0] - cx, A[1] - cy);
 
-  // Reject absurdly huge flat radii (treat as line or split)
-  if (!Number.isFinite(r) || r < 2 || r > Math.max(4000, L * 40)) return null;
+  // Huge flat radius -> cleanly accept as a straight line if within tolerance
+  if (!Number.isFinite(r) || r < 2 || r > Math.max(4000, L * 35)) {
+    return maxLineErr <= tol ? { type: 'line', p1: A, p2: B, bulgeScreen: 0 } : null;
+  }
 
   // Verify every interior point lies within radial tolerance `tol`
   let maxArcErr = 0;
@@ -3738,24 +3831,19 @@ function tryFitLineOrArc(span, i0, i1, tol) {
   };
 }
 
-function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
+function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10, tolerance = 5) {
   if (!rawPts || rawPts.length < 3) return [];
   const perim = polygonPerimeter(rawPts);
   // Pre-smooth staircase cleanly while preserving sharp corners
-  const baseEps = Math.max(0.75, Math.min(1.6, perim * 0.0014));
+  const baseEps = Math.max(0.75, Math.min(2.0, perim * 0.0014));
   const cleaned = rdpClosed(rawPts, baseEps);
   const lookDist = Math.max(10, Math.min(24, perim * 0.028));
   const n = cleaned.length;
 
-  // Detect sharp corners AND curvature inflection points (convex <-> concave transitions!)
+  // Detect sharp corners
   const turnAt = new Float32Array(n);
-  const signedCurv = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     turnAt[i] = computeMacroTurnDeg(cleaned, i, lookDist);
-    const prev = cleaned[(i - 1 + n) % n];
-    const cur = cleaned[i];
-    const next = cleaned[(i + 1) % n];
-    signedCurv[i] = (cur[0] - prev[0]) * (next[1] - cur[1]) - (cur[1] - prev[1]) * (next[0] - cur[0]);
   }
 
   const splitIndices = [];
@@ -3765,15 +3853,15 @@ function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
     const prevNear = Math.hypot(cleaned[i][0] - cleaned[prevIdx][0], cleaned[i][1] - cleaned[prevIdx][1]) < lookDist;
     const nextNear = Math.hypot(cleaned[i][0] - cleaned[nextIdx][0], cleaned[i][1] - cleaned[nextIdx][1]) < lookDist;
     const isSharp =
-      turnAt[i] >= 44 &&
+      turnAt[i] >= 40 &&
       !(prevNear && turnAt[i] < turnAt[prevIdx]) &&
       !(nextNear && turnAt[i] < turnAt[nextIdx]) &&
       !(prevNear && nextNear && turnAt[prevIdx] > turnAt[i] * 0.85 && turnAt[nextIdx] > turnAt[i] * 0.85 && turnAt[i] < 55);
     if (isSharp) splitIndices.push(i);
   }
 
-  // Tolerance scales gently with user's minCurveAngleDeg (smaller angle = tighter arc fit!)
-  const tol = Math.max(1.2, Math.min(5.5, (perim * 0.0018) * (minCurveAngleDeg / 10)));
+  // Tolerance scales directly with the user's Tolerance slider (1..15)
+  const tol = Math.max(0.8, Math.min(8.0, perim * 0.00045 * tolerance * (minCurveAngleDeg / 10)));
 
   const fitOpenSpan = (span) => {
     const segs = [];
@@ -3851,7 +3939,7 @@ function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
         const d = pointToSegmentDist(span[j], startPt, endPt);
         if (d > maxDev) maxDev = d;
       }
-      if (span.length >= 4 && maxDev > Math.max(2.0, chordLen * 0.015)) {
+      if (span.length >= 4 && maxDev > Math.max(3.2 + tolerance * 1.25, chordLen * (0.018 + tolerance * 0.0068))) {
         const smooth = chaikinSmoothOpen(span, 2);
         allSegs.push(...fitOpenSpan(smooth));
       } else {
@@ -3860,12 +3948,43 @@ function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
     }
   }
 
-  return allSegs;
+  // Merge consecutive near-collinear line segments so inflection zones never fragment into tiny lines
+  const merged = [];
+  for (const sg of allSegs) {
+    if (
+      merged.length > 0 &&
+      merged[merged.length - 1].type === 'line' &&
+      sg.type === 'line'
+    ) {
+      const prev = merged[merged.length - 1];
+      const d = pointToSegmentDist(prev.p2, prev.p1, sg.p2);
+      if (d <= Math.max(1.2, tol * 0.85)) {
+        prev.p2 = sg.p2;
+        continue;
+      }
+    }
+    merged.push({ ...sg });
+  }
+  if (
+    merged.length > 2 &&
+    merged[0].type === 'line' &&
+    merged[merged.length - 1].type === 'line'
+  ) {
+    const first = merged[0];
+    const last = merged[merged.length - 1];
+    if (pointToSegmentDist(first.p1, last.p1, first.p2) <= Math.max(1.2, tol * 0.85)) {
+      last.p2 = first.p2;
+      merged.shift();
+    }
+  }
+
+  return merged;
 }
 
 function classifyAndRectifyContour(rawPts, options) {
   const {
     minCurveAngleDeg = 10,
+    tolerance = 5,
     rectify90 = true,
     autoCircle = true,
     arcsAndLines = false,
@@ -3879,10 +3998,10 @@ function classifyAndRectifyContour(rawPts, options) {
   const centroid = polygonCentroid(rawPts);
   const obb = computeMinimumOBB(rawPts);
 
-  // 1. Fine RDP removes 1-pixel staircase while preserving even gentle curves & sharp corners
-  const baseEps = Math.max(0.85, Math.min(2.0, perim * 0.0016));
+  // 1. Tolerance-aware RDP removes 1-pixel staircase while keeping sharp corners & genuine curves
+  const baseEps = Math.max(0.85, Math.min(5.5, perim * 0.00055 * tolerance));
   const rdpPts = rdpClosed(rawPts, baseEps);
-  let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg);
+  let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg, tolerance);
 
   // 2. Circle detection check (only active when autoCircle is enabled!)
   const circularity = (4 * Math.PI * area) / (hullPerim * hullPerim + 1e-6);
@@ -4026,13 +4145,12 @@ function classifyAndRectifyContour(rawPts, options) {
     };
   }
 
-  // 6. Named Polygons (or Arcs & Lines smooth CAD representation when arcsAndLines is ON!)
+  // 6. Named Polygons (or Arcs & Lines smooth CAD representation when arcsAndLines is ON AND real arcs exist!)
   let segmentsPx = null;
   if (arcsAndLines) {
-    const fitted = fitArcsAndLinesToContour(rawPts, minCurveAngleDeg);
-    if (fitted.length >= 2) {
+    const fitted = fitArcsAndLinesToContour(rawPts, minCurveAngleDeg, tolerance);
+    if (fitted.length >= 2 && fitted.some((sg) => sg.type === 'arc')) {
       segmentsPx = fitted;
-      // Use the exact arc/line transition vertices as the shape's clean control points!
       simp = fitted.map((seg) => seg.p1);
     }
   }
@@ -4078,6 +4196,7 @@ function detectShapesFromCanvas(canvas, options = {}) {
     mode = 'sketch',
     sensitivity = 14,
     closing = 2,
+    tolerance = 5,
     minCurveAngleDeg = 10,
     minAreaPct = 0.35,
     rectify90 = true,
@@ -4129,21 +4248,49 @@ function detectShapesFromCanvas(canvas, options = {}) {
   const candidateContours = [];
 
   if (mode === 'sketch') {
-    // 1) Enclosed background regions (clean single-line shapes inside closed strokes!)
+    // 1) Detect solid filled dark shapes FIRST (e.g. logos like IAAC, flower silhouette, filled dark parts)
+    const fg = labelComponents(mask, w, h, 1);
+    const solidFgIds = new Set();
+    const solidFgContours = [];
+    for (const c of fg.components) {
+      if (c.touchesBorder || c.area < minAreaPx || c.area > maxAreaPx) continue;
+      const boxArea = (c.maxX - c.minX + 1) * (c.maxY - c.minY + 1);
+      if (c.area / boxArea >= 0.42) {
+        const pts = traceComponentOuterBoundary(fg.labels, w, h, c);
+        if (pts.length >= 3) {
+          solidFgIds.add(c.id);
+          solidFgContours.push({ comp: c, pts });
+        }
+      }
+    }
+
+    // 2) Enclosed background regions:
+    //    - Regular sketched shapes (area >= minAreaPx)
+    //    - Small interior counter holes inside solid shapes (like the holes inside 'a' in IAAC, down to minAreaPx * 0.08!)
     const bg = labelComponents(mask, w, h, 0);
-    // Estimate average ink stroke half-width for accurate centerline alignment
     let inkCount = 0;
     for (let i = 0; i < mask.length; i++) if (mask[i]) inkCount++;
 
-    const validBgComps = bg.components.filter(
-      (c) => !c.touchesBorder && c.area >= minAreaPx && c.area <= maxAreaPx
-    );
+    const holeMinAreaPx = Math.max(20, minAreaPx * 0.08);
+    const validBgComps = bg.components.filter((c) => {
+      if (c.touchesBorder || c.area > maxAreaPx) return false;
+      if (c.area >= minAreaPx) return true;
+      if (c.area >= holeMinAreaPx && solidFgIds.size > 0) {
+        // Check if this small enclosed white region is surrounded by a solid foreground shape (e.g. letter counter hole!)
+        const borderIdx = Math.max(0, c.startY * w + Math.max(0, c.startX - 1));
+        const topIdx = Math.max(0, Math.max(0, c.startY - 1) * w + c.startX);
+        if (solidFgIds.has(fg.labels[borderIdx]) || solidFgIds.has(fg.labels[topIdx])) {
+          return true;
+        }
+      }
+      return false;
+    });
 
     let totalBoundLen = 0;
     const bgTraced = validBgComps.map((c) => {
       const pts = traceComponentOuterBoundary(bg.labels, w, h, c);
       totalBoundLen += polygonPerimeter(pts);
-      return { comp: c, pts };
+      return { comp: c, pts, isSmallSolidHole: c.area < minAreaPx };
     });
 
     const estHalfStroke =
@@ -4153,36 +4300,26 @@ function detectShapesFromCanvas(canvas, options = {}) {
       if (item.pts.length >= 3) {
         candidateContours.push({
           rawPts: item.pts,
-          source: 'enclosedBg',
-          expandHalfStrokePx: estHalfStroke
+          source: item.isSmallSolidHole ? 'solidHole' : 'enclosedBg',
+          expandHalfStrokePx: item.isSmallSolidHole ? 0 : estHalfStroke
         });
       }
     }
 
-    // 2) Also detect solid filled dark shapes (e.g., filled black square on paper)
-    const fg = labelComponents(mask, w, h, 1);
-    for (const c of fg.components) {
-      if (c.touchesBorder || c.area < minAreaPx || c.area > maxAreaPx) continue;
-      const boxArea = (c.maxX - c.minX + 1) * (c.maxY - c.minY + 1);
-      // Only include as solid if its fill ratio is genuinely solid (not a thin marker outline)
-      if (c.area / boxArea >= 0.48) {
-        const pts = traceComponentOuterBoundary(fg.labels, w, h, c);
-        if (pts.length >= 3) {
-          // Avoid duplicating if an enclosedBg region already matches this centroid closely
-          const cent = polygonCentroid(pts);
-          const dup = candidateContours.some((existing) => {
-            const ec = polygonCentroid(existing.rawPts);
-            const ea = polygonArea(existing.rawPts);
-            return Math.hypot(ec[0] - cent[0], ec[1] - cent[1]) < 12 && Math.abs(ea - c.area) / Math.max(ea, c.area) < 0.25;
-          });
-          if (!dup) {
-            candidateContours.push({
-              rawPts: pts,
-              source: 'solidFg',
-              expandHalfStrokePx: 0
-            });
-          }
-        }
+    // Add non-duplicate solid foreground contours
+    for (const item of solidFgContours) {
+      const cent = polygonCentroid(item.pts);
+      const dup = candidateContours.some((existing) => {
+        const ec = polygonCentroid(existing.rawPts);
+        const ea = polygonArea(existing.rawPts);
+        return Math.hypot(ec[0] - cent[0], ec[1] - cent[1]) < 12 && Math.abs(ea - item.comp.area) / Math.max(ea, item.comp.area) < 0.25;
+      });
+      if (!dup) {
+        candidateContours.push({
+          rawPts: item.pts,
+          source: 'solidFg',
+          expandHalfStrokePx: 0
+        });
       }
     }
   } else {
@@ -4211,6 +4348,7 @@ function detectShapesFromCanvas(canvas, options = {}) {
   let shapes = candidateContours.map((cand) => {
     const res = classifyAndRectifyContour(cand.rawPts, {
       minCurveAngleDeg,
+      tolerance,
       rectify90,
       autoCircle,
       arcsAndLines,
@@ -5442,6 +5580,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CÍRCULO',
     quickArcsLines: 'ARCOS Y LÍNEAS (CURVAS CAD)',
+    lblFidelity: 'Fidelidad',
     lblMinAngle: 'Ángulo mín. curva',
     lblClosing: 'Cerrar líneas (tol.)',
     cpToolsLabel: 'PUNTOS (SELECCIONA + SUPR PARA BORRAR)',
@@ -5550,6 +5689,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRCLE',
     quickArcsLines: 'ARCS & LINES (CAD CURVES)',
+    lblFidelity: 'Fidelity',
     lblMinAngle: 'Min curve angle',
     lblClosing: 'Close lines (tol.)',
     cpToolsLabel: 'POINTS (SELECT + DEL TO DELETE)',
@@ -5656,6 +5796,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRKEL',
     quickArcsLines: 'BOGEN & LIJNEN (CAD CURVES)',
+    lblFidelity: 'Nauwkeurigheid',
     lblMinAngle: 'Min. bochthoek',
     lblClosing: 'Lijnen sluiten (tol.)',
     cpToolsLabel: 'PUNTEN (SELECTEER + DEL OM TE WISSEN)',
@@ -5752,6 +5893,7 @@ const state = {
   detectionMode: 'sketch',
   sensitivity: 14,
   closing: 2,
+  fidelity: 5,
   minCurveAngleDeg: 10,
   minAreaPct: 0.35,
   rectify90: true,
@@ -5838,6 +5980,8 @@ const els = {
   btnQuickAuto90: document.getElementById('btnQuickAuto90'),
   btnQuickAutoCircle: document.getElementById('btnQuickAutoCircle'),
   btnQuickArcsLines: document.getElementById('btnQuickArcsLines'),
+  sliderFidelity: document.getElementById('sliderFidelity'),
+  valFidelity: document.getElementById('valFidelity'),
   sliderMinAngle: document.getElementById('sliderMinAngle'),
   valMinAngle: document.getElementById('valMinAngle'),
   sliderClosing: document.getElementById('sliderClosing'),
@@ -5938,6 +6082,7 @@ function savePersistedSettings() {
       detectionMode: state.detectionMode,
       sensitivity: state.sensitivity,
       closing: state.closing,
+      fidelity: state.fidelity,
       minCurveAngleDeg: state.minCurveAngleDeg,
       minAreaPct: state.minAreaPct,
       rectify90: state.rectify90,
@@ -5974,6 +6119,7 @@ function loadPersistedSettings() {
     if (['sketch', 'solid'].includes(saved.detectionMode)) state.detectionMode = saved.detectionMode;
     if (typeof saved.sensitivity === 'number') state.sensitivity = saved.sensitivity;
     if (typeof saved.closing === 'number') state.closing = saved.closing;
+    if (typeof saved.fidelity === 'number') state.fidelity = Math.max(1, Math.min(10, saved.fidelity));
     if (typeof saved.minCurveAngleDeg === 'number') state.minCurveAngleDeg = saved.minCurveAngleDeg;
     if (typeof saved.minAreaPct === 'number') state.minAreaPct = saved.minAreaPct;
     if (typeof saved.rectify90 === 'boolean') state.rectify90 = saved.rectify90;
@@ -6001,6 +6147,8 @@ function loadPersistedSettings() {
     els.valSensitivity.textContent = String(state.sensitivity);
     els.sliderClosing.value = String(state.closing);
     els.valClosing.textContent = `${state.closing} px`;
+    els.sliderFidelity.value = String(state.fidelity);
+    els.valFidelity.textContent = `${state.fidelity} / 10`;
     els.sliderMinAngle.value = String(state.minCurveAngleDeg);
     els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
     els.sliderMinArea.value = String(state.minAreaPct);
@@ -6144,6 +6292,8 @@ function runDetection() {
     mode: state.detectionMode,
     sensitivity: state.sensitivity,
     closing: state.closing,
+    // Higher Fidelity (10) -> low tolerance (more curve control points); Lower Fidelity (1) -> high tolerance (corners only)
+    tolerance: 1 + ((10 - state.fidelity) / 9) * 11,
     minCurveAngleDeg: state.minCurveAngleDeg,
     minAreaPct: state.minAreaPct,
     rectify90: state.rectify90,
@@ -6240,6 +6390,55 @@ function recomputeShapeMetrics(shape) {
   else if (n !== 4 && shape.kind !== 'lshape' && shape.kind !== 'orthoPoly') shape.kind = 'polygon';
 }
 
+function rebuildArcSegmentFromEndpoints(sg, p1, p2) {
+  const next = { ...sg, p1: [...p1], p2: [...p2] };
+  if (sg.type !== 'arc' || !sg.bulgeScreen || Math.abs(sg.bulgeScreen) < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const dx = p2[0] - p1[0];
+  const dy = p2[1] - p1[1];
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const b = sg.bulgeScreen;
+  const sweepScreen = 4 * Math.atan(b);
+  const sinHalf = Math.sin(Math.abs(sweepScreen) * 0.5);
+  if (sinHalf < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const r = L / (2 * sinHalf);
+  // Signed offset along left normal (-dy/L, dx/L) in screen coords (+Y down)
+  const ux = dx / L;
+  const uy = dy / L;
+  const nx = -uy;
+  const ny = ux;
+  const d = (L * 0.5) * ((1 - b * b) / (2 * b));
+  next.cx = (p1[0] + p2[0]) * 0.5 + nx * d;
+  next.cy = (p1[1] + p2[1]) * 0.5 + ny * d;
+  next.r = r;
+  next.sweepScreen = sweepScreen;
+  next.largeArc = Math.abs(sweepScreen) > Math.PI ? 1 : 0;
+  next.sweepFlag = sweepScreen >= 0 ? 1 : 0;
+  return next;
+}
+
+function syncShapeSegmentsFromPoints(shape) {
+  if (!shape || !shape.segmentsPx || shape.segmentsPx.length !== shape.pointsPx.length) return;
+  const n = shape.pointsPx.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = shape.pointsPx[i];
+    const p2 = shape.pointsPx[(i + 1) % n];
+    shape.segmentsPx[i] = rebuildArcSegmentFromEndpoints(shape.segmentsPx[i], p1, p2);
+  }
+}
+
 function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
   if (!shape) return;
   if (shape.circlePx) {
@@ -6253,17 +6452,19 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       label: `${shape.index} · Ø`
     };
   } else if (shape.segmentsPx && shape.segmentsPx.length > 0) {
-    const halfW = (shape.obbWPx || 100) * 0.5;
-    const cx = shape.centroidPx[0];
-    const cy = shape.centroidPx[1];
+    const i = ((edgeIdx || 0) % shape.segmentsPx.length + shape.segmentsPx.length) % shape.segmentsPx.length;
+    const sg = shape.segmentsPx[i];
+    const a = sg.p1;
+    const b = sg.p2;
+    const len = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
     state.calibRef = {
       type: 'edge',
       shapeId: shape.id,
-      edgeIdx: 0,
-      p1: [cx - halfW, cy],
-      p2: [cx + halfW, cy],
-      pxLen: Math.max(1, shape.obbWPx || 100),
-      label: `${shape.index} · ancho`
+      edgeIdx: i,
+      p1: a,
+      p2: b,
+      pxLen: len,
+      label: `${shape.index} · ${sg.type === 'arc' ? 'arco' : 'lado'} ${i + 1}`
     };
   } else {
     const pts = shape.pointsPx;
@@ -6329,6 +6530,7 @@ function scaleShapeToExactMm(shape, targetWMm, targetHMm) {
     const ly = (dx * s + dy * c) * sy;
     return [cx + lx * c2 - ly * s2, cy + lx * s2 + ly * c2];
   });
+  syncShapeSegmentsFromPoints(shape);
   shape.obbWPx = targetWPx;
   shape.obbHPx = targetHPx;
   shape.areaPx = polygonArea(shape.pointsPx);
@@ -6429,6 +6631,7 @@ function setIndividualShapeEdgeLength(shape, edgeIdx, targetLenMm) {
     }
   }
 
+  syncShapeSegmentsFromPoints(shape);
   recomputeShapeMetrics(shape);
   locks.edges[iA] = true;
 
@@ -6497,6 +6700,7 @@ function applyCalibrationFromValue(rawValue) {
 function addControlPointOnEdge(shape, edgeIdx, imgClickPt = null) {
   if (!shape || shape.circlePx) return;
   pushUndoSnapshot();
+  if (shape.segmentsPx) shape.segmentsPx = null;
   const pts = shape.pointsPx;
   const iA = edgeIdx % pts.length;
   const iB = (edgeIdx + 1) % pts.length;
@@ -6554,6 +6758,7 @@ function deleteControlPoint(shape, vertexIdx) {
     return;
   }
   pushUndoSnapshot();
+  if (shape.segmentsPx) shape.segmentsPx = null;
   shape.pointsPx.splice(vertexIdx, 1);
   // Remap locked edge & angle indices cleanly
   if (shape.lockedAxes) {
@@ -6626,6 +6831,7 @@ function rotateShapeToAngleDeg(shape, targetDeg) {
     const dy = y - cy;
     return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
   });
+  syncShapeSegmentsFromPoints(shape);
   shape.angleDeg = targetDeg;
   recomputeShapeMetrics(shape);
   if (state.calibRef && state.calibRef.shapeId === shape.id) {
@@ -6677,6 +6883,7 @@ function setVertexAngleDeg(shape, vIdx, targetDeg) {
   const targetRad = baseAngle + dirSign * ((targetDeg * Math.PI) / 180);
 
   pts[iNext] = [cur[0] + Math.cos(targetRad) * l2, cur[1] + Math.sin(targetRad) * l2];
+  syncShapeSegmentsFromPoints(shape);
   const locks = ensureLockedAxes(shape);
   locks.angles[vIdx] = targetDeg;
   if (['square', 'rectangle'].includes(shape.kind) && Math.abs(targetDeg - 90) > 1) {
@@ -6715,7 +6922,7 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const fitScale = Math.min((cw - 32) / iw, (ch - 32) / ih);
+  const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
   const oy = (ch - ih * scale) * 0.5 + state.imgPan[1];
@@ -6840,13 +7047,13 @@ function renderLeftImageCanvasAndOverlay() {
           html += renderMeasurePillSvg(cx, cy - r - 18, diamVal, s.id, 0, isRed);
         }
       } else if (s.segmentsPx && s.segmentsPx.length > 0) {
-        // Render silky-smooth SVG Arcs + Lines directly over the photo!
+        // Render silky-smooth SVG Arcs + Lines directly over the photo WITH full edge & vertex editing!
         const firstScr = imgToScreen(s.segmentsPx[0].p1[0], s.segmentsPx[0].p1[1]);
         let d = `M ${firstScr[0].toFixed(1)} ${firstScr[1].toFixed(1)}`;
         for (const sg of s.segmentsPx) {
           const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
           if (sg.type === 'arc') {
-            const rScr = (sg.r * tr.scale).toFixed(1);
+            const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
             d += ` A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
           } else {
             d += ` L ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
@@ -6855,11 +7062,99 @@ function renderLeftImageCanvasAndOverlay() {
         d += ' Z';
         html += `<path class="svg-shape-hit" data-img-shape-id="${s.id}" d="${d}"
           fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" />`;
-        if (isSel) {
-          for (const sg of s.segmentsPx) {
-            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
-            html += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4.2" fill="#FFFFFF" stroke="#8A4414" stroke-width="1.8" pointer-events="none" />`;
+
+        // Draw locked arc/line segments in bold RED (#C83228)
+        const locks = s.lockedAxes;
+        if (locks && locks.edges) {
+          s.segmentsPx.forEach((sg, i) => {
+            if (!locks.edges[i]) return;
+            const p1Scr = imgToScreen(sg.p1[0], sg.p1[1]);
+            const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+            if (sg.type === 'arc') {
+              const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
+              const sd = `M ${p1Scr[0].toFixed(1)} ${p1Scr[1].toFixed(1)} A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+              html += `<path d="${sd}" fill="none" stroke="#C83228" stroke-width="3.6" stroke-linecap="round" pointer-events="none" />`;
+            } else {
+              html += `<line x1="${p1Scr[0].toFixed(1)}" y1="${p1Scr[1].toFixed(1)}" x2="${p2Scr[0].toFixed(1)}" y2="${p2Scr[1].toFixed(1)}"
+                stroke="#C83228" stroke-width="3.6" stroke-linecap="round" pointer-events="none" />`;
+            }
+          });
+        }
+
+        // Interactive segment hit targets (click ANY line or arc to edit its length/calibration!)
+        if (state.activeTool !== 'ruler') {
+          const edgeCls = state.activeTool === 'addPoint' ? 'svg-edge-hit add-mode' : 'svg-edge-hit';
+          s.segmentsPx.forEach((sg, i) => {
+            const p1Scr = imgToScreen(sg.p1[0], sg.p1[1]);
+            const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+            if (sg.type === 'arc') {
+              const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
+              const sd = `M ${p1Scr[0].toFixed(1)} ${p1Scr[1].toFixed(1)} A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+              html += `<path class="${edgeCls}" fill="none" data-edge-shape="${s.id}" data-edge-idx="${i}" d="${sd}" />`;
+            } else {
+              html += `<line class="${edgeCls}" data-edge-shape="${s.id}" data-edge-idx="${i}"
+                x1="${p1Scr[0].toFixed(1)}" y1="${p1Scr[1].toFixed(1)}" x2="${p2Scr[0].toFixed(1)}" y2="${p2Scr[1].toFixed(1)}" />`;
+            }
+          });
+        }
+
+        // Clickable dimension pills on selected shape's prominent straight segments (or longest segment)
+        if (state.showImgMeasure && (isSel || state.calibRef?.shapeId === s.id) && state.activeTool !== 'addPoint' && state.activeTool !== 'delPoint') {
+          const [centX, centY] = imgToScreen(s.centroidPx[0], s.centroidPx[1]);
+          const segCandidates = s.segmentsPx
+            .map((sg, idx) => ({ sg, idx, lenPx: Math.hypot(sg.p2[0] - sg.p1[0], sg.p2[1] - sg.p1[1]) }))
+            .filter((item) => item.lenPx * tr.scale >= 36);
+          const pillItems = segCandidates.length <= 8
+            ? segCandidates
+            : segCandidates.sort((a, b) => b.lenPx - a.lenPx).slice(0, 6);
+          for (const { sg, idx, lenPx } of pillItems) {
+            const sA = imgToScreen(sg.p1[0], sg.p1[1]);
+            const sB = imgToScreen(sg.p2[0], sg.p2[1]);
+            const mx = (sA[0] + sB[0]) * 0.5;
+            const my = (sA[1] + sB[1]) * 0.5;
+            const edx = sB[0] - sA[0];
+            const edy = sB[1] - sA[1];
+            const elen = Math.hypot(edx, edy) || 1;
+            let nx = -edy / elen;
+            let ny = edx / elen;
+            if ((mx - centX) * nx + (my - centY) * ny < 0) {
+              nx = -nx;
+              ny = -ny;
+            }
+            const outDist = Math.abs(nx) > Math.abs(ny) ? 28 : 16;
+            const isLockedSeg = Boolean(locks && locks.edges && locks.edges[idx]);
+            const txt = state.calibrated
+              ? `${(lenPx * state.mmPerPx).toFixed(0)} ${unitSuffix}`
+              : `${lenPx.toFixed(0)} px`;
+            html += renderMeasurePillSvg(mx + nx * outDist, my + ny * outDist, txt, s.id, idx, isLockedSeg);
           }
+        }
+
+        // Interactive vertex handles at every arc/line junction (click to edit corner angle!)
+        const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
+        if (state.activeTool !== 'ruler') {
+          const denseCurve = s.segmentsPx.length > 14;
+          s.segmentsPx.forEach((sg, vIdx) => {
+            const hasEditedAngle = angleLocks[vIdx] !== undefined;
+            if (!isSel && !hasEditedAngle && s.segmentsPx.length > 10) return;
+            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
+            const isVSel = isSel && state.selectedVertexIdx === vIdx;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7) : 5.5;
+            const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
+            html += `<g class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}">
+              <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="13" fill="transparent" />
+              <circle class="svg-vertex-dot" cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
+                fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : '2.0'}" />
+            </g>`;
+            if (hasEditedAngle) {
+              const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
+              const bw = Math.max(42, degStr.length * 9.5 + 12);
+              html += `<g pointer-events="none">
+                <rect x="${(vx + 10).toFixed(1)}" y="${(vy - 24).toFixed(1)}" width="${bw.toFixed(1)}" height="23" fill="#E07A00" stroke="#141414" stroke-width="1.4" />
+                <text x="${(vx + 10 + bw * 0.5).toFixed(1)}" y="${(vy - 8).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
+              </g>`;
+            }
+          });
         }
       } else {
         const scrPts = s.pointsPx.map(([x, y]) => imgToScreen(x, y));
@@ -6935,19 +7230,22 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large readable angle!
+        // Control point handles: always easy to click (13px hit zone!) & visible on simple polygons (<=10 pts) even before selecting!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
+          const showUnselectedSimple = scrPts.length <= 10;
           scrPts.forEach(([vx, vy], vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle) return;
+            if (!isSel && !hasEditedAngle && !showUnselectedSimple) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
-            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 4.8 : 6.5;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7.0) : 5.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
-            html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
-              cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.5' : '2.2'}" />`;
+            html += `<g class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}">
+              <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="13" fill="transparent" />
+              <circle class="svg-vertex-dot" cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
+                fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.6' : '2.2'}" />
+            </g>`;
             if (hasEditedAngle) {
               const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
               const bw = Math.max(42, degStr.length * 9.5 + 12);
@@ -7497,6 +7795,13 @@ els.btnQuickArcsLines.addEventListener('click', () => {
   runDetection();
 });
 
+els.sliderFidelity.addEventListener('input', () => {
+  state.fidelity = parseInt(els.sliderFidelity.value, 10);
+  els.valFidelity.textContent = `${state.fidelity} / 10`;
+  savePersistedSettings();
+  scheduleRedetect();
+});
+
 els.sliderMinAngle.addEventListener('input', () => {
   state.minCurveAngleDeg = parseInt(els.sliderMinAngle.value, 10);
   els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
@@ -7698,6 +8003,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.detectionMode = 'sketch';
   state.sensitivity = 14;
   state.closing = 2;
+  state.fidelity = 5;
   state.minCurveAngleDeg = 10;
   state.minAreaPct = 0.35;
   state.rectify90 = true;
@@ -7712,6 +8018,8 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.valSensitivity.textContent = '14';
   els.sliderClosing.value = '2';
   els.valClosing.textContent = '2 px';
+  els.sliderFidelity.value = '5';
+  els.valFidelity.textContent = '5 / 10';
   els.sliderMinAngle.value = '10';
   els.valMinAngle.textContent = '10°';
   els.sliderMinArea.value = '0.35';

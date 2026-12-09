@@ -1704,6 +1704,16 @@ input[type="range"] {
   stroke: rgba(200, 50, 40, 0.45);
 }
 
+.svg-vertex-handle {
+  cursor: pointer;
+}
+
+.svg-vertex-handle:hover .svg-vertex-dot {
+  fill: #E07A00;
+  stroke: #141414;
+  stroke-width: 2.6;
+}
+
 .svg-measure-pill {
   cursor: pointer;
 }

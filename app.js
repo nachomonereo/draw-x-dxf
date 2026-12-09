@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=13';
+} from './vision.js?v=15';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=13';
+} from './dxf.js?v=15';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -46,6 +46,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CÍRCULO',
     quickArcsLines: 'ARCOS Y LÍNEAS (CURVAS CAD)',
+    lblFidelity: 'Fidelidad',
     lblMinAngle: 'Ángulo mín. curva',
     lblClosing: 'Cerrar líneas (tol.)',
     cpToolsLabel: 'PUNTOS (SELECCIONA + SUPR PARA BORRAR)',
@@ -154,6 +155,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRCLE',
     quickArcsLines: 'ARCS & LINES (CAD CURVES)',
+    lblFidelity: 'Fidelity',
     lblMinAngle: 'Min curve angle',
     lblClosing: 'Close lines (tol.)',
     cpToolsLabel: 'POINTS (SELECT + DEL TO DELETE)',
@@ -260,6 +262,7 @@ const I18N = {
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRKEL',
     quickArcsLines: 'BOGEN & LIJNEN (CAD CURVES)',
+    lblFidelity: 'Nauwkeurigheid',
     lblMinAngle: 'Min. bochthoek',
     lblClosing: 'Lijnen sluiten (tol.)',
     cpToolsLabel: 'PUNTEN (SELECTEER + DEL OM TE WISSEN)',
@@ -356,6 +359,7 @@ const state = {
   detectionMode: 'sketch',
   sensitivity: 14,
   closing: 2,
+  fidelity: 5,
   minCurveAngleDeg: 10,
   minAreaPct: 0.35,
   rectify90: true,
@@ -442,6 +446,8 @@ const els = {
   btnQuickAuto90: document.getElementById('btnQuickAuto90'),
   btnQuickAutoCircle: document.getElementById('btnQuickAutoCircle'),
   btnQuickArcsLines: document.getElementById('btnQuickArcsLines'),
+  sliderFidelity: document.getElementById('sliderFidelity'),
+  valFidelity: document.getElementById('valFidelity'),
   sliderMinAngle: document.getElementById('sliderMinAngle'),
   valMinAngle: document.getElementById('valMinAngle'),
   sliderClosing: document.getElementById('sliderClosing'),
@@ -542,6 +548,7 @@ function savePersistedSettings() {
       detectionMode: state.detectionMode,
       sensitivity: state.sensitivity,
       closing: state.closing,
+      fidelity: state.fidelity,
       minCurveAngleDeg: state.minCurveAngleDeg,
       minAreaPct: state.minAreaPct,
       rectify90: state.rectify90,
@@ -578,6 +585,7 @@ function loadPersistedSettings() {
     if (['sketch', 'solid'].includes(saved.detectionMode)) state.detectionMode = saved.detectionMode;
     if (typeof saved.sensitivity === 'number') state.sensitivity = saved.sensitivity;
     if (typeof saved.closing === 'number') state.closing = saved.closing;
+    if (typeof saved.fidelity === 'number') state.fidelity = Math.max(1, Math.min(10, saved.fidelity));
     if (typeof saved.minCurveAngleDeg === 'number') state.minCurveAngleDeg = saved.minCurveAngleDeg;
     if (typeof saved.minAreaPct === 'number') state.minAreaPct = saved.minAreaPct;
     if (typeof saved.rectify90 === 'boolean') state.rectify90 = saved.rectify90;
@@ -605,6 +613,8 @@ function loadPersistedSettings() {
     els.valSensitivity.textContent = String(state.sensitivity);
     els.sliderClosing.value = String(state.closing);
     els.valClosing.textContent = `${state.closing} px`;
+    els.sliderFidelity.value = String(state.fidelity);
+    els.valFidelity.textContent = `${state.fidelity} / 10`;
     els.sliderMinAngle.value = String(state.minCurveAngleDeg);
     els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
     els.sliderMinArea.value = String(state.minAreaPct);
@@ -748,6 +758,8 @@ function runDetection() {
     mode: state.detectionMode,
     sensitivity: state.sensitivity,
     closing: state.closing,
+    // Higher Fidelity (10) -> low tolerance (more curve control points); Lower Fidelity (1) -> high tolerance (corners only)
+    tolerance: 1 + ((10 - state.fidelity) / 9) * 11,
     minCurveAngleDeg: state.minCurveAngleDeg,
     minAreaPct: state.minAreaPct,
     rectify90: state.rectify90,
@@ -844,6 +856,55 @@ function recomputeShapeMetrics(shape) {
   else if (n !== 4 && shape.kind !== 'lshape' && shape.kind !== 'orthoPoly') shape.kind = 'polygon';
 }
 
+function rebuildArcSegmentFromEndpoints(sg, p1, p2) {
+  const next = { ...sg, p1: [...p1], p2: [...p2] };
+  if (sg.type !== 'arc' || !sg.bulgeScreen || Math.abs(sg.bulgeScreen) < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const dx = p2[0] - p1[0];
+  const dy = p2[1] - p1[1];
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const b = sg.bulgeScreen;
+  const sweepScreen = 4 * Math.atan(b);
+  const sinHalf = Math.sin(Math.abs(sweepScreen) * 0.5);
+  if (sinHalf < 1e-4) {
+    next.type = 'line';
+    next.bulgeScreen = 0;
+    return next;
+  }
+  const r = L / (2 * sinHalf);
+  // Signed offset along left normal (-dy/L, dx/L) in screen coords (+Y down)
+  const ux = dx / L;
+  const uy = dy / L;
+  const nx = -uy;
+  const ny = ux;
+  const d = (L * 0.5) * ((1 - b * b) / (2 * b));
+  next.cx = (p1[0] + p2[0]) * 0.5 + nx * d;
+  next.cy = (p1[1] + p2[1]) * 0.5 + ny * d;
+  next.r = r;
+  next.sweepScreen = sweepScreen;
+  next.largeArc = Math.abs(sweepScreen) > Math.PI ? 1 : 0;
+  next.sweepFlag = sweepScreen >= 0 ? 1 : 0;
+  return next;
+}
+
+function syncShapeSegmentsFromPoints(shape) {
+  if (!shape || !shape.segmentsPx || shape.segmentsPx.length !== shape.pointsPx.length) return;
+  const n = shape.pointsPx.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = shape.pointsPx[i];
+    const p2 = shape.pointsPx[(i + 1) % n];
+    shape.segmentsPx[i] = rebuildArcSegmentFromEndpoints(shape.segmentsPx[i], p1, p2);
+  }
+}
+
 function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
   if (!shape) return;
   if (shape.circlePx) {
@@ -857,17 +918,19 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       label: `${shape.index} · Ø`
     };
   } else if (shape.segmentsPx && shape.segmentsPx.length > 0) {
-    const halfW = (shape.obbWPx || 100) * 0.5;
-    const cx = shape.centroidPx[0];
-    const cy = shape.centroidPx[1];
+    const i = ((edgeIdx || 0) % shape.segmentsPx.length + shape.segmentsPx.length) % shape.segmentsPx.length;
+    const sg = shape.segmentsPx[i];
+    const a = sg.p1;
+    const b = sg.p2;
+    const len = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
     state.calibRef = {
       type: 'edge',
       shapeId: shape.id,
-      edgeIdx: 0,
-      p1: [cx - halfW, cy],
-      p2: [cx + halfW, cy],
-      pxLen: Math.max(1, shape.obbWPx || 100),
-      label: `${shape.index} · ancho`
+      edgeIdx: i,
+      p1: a,
+      p2: b,
+      pxLen: len,
+      label: `${shape.index} · ${sg.type === 'arc' ? 'arco' : 'lado'} ${i + 1}`
     };
   } else {
     const pts = shape.pointsPx;
@@ -933,6 +996,7 @@ function scaleShapeToExactMm(shape, targetWMm, targetHMm) {
     const ly = (dx * s + dy * c) * sy;
     return [cx + lx * c2 - ly * s2, cy + lx * s2 + ly * c2];
   });
+  syncShapeSegmentsFromPoints(shape);
   shape.obbWPx = targetWPx;
   shape.obbHPx = targetHPx;
   shape.areaPx = polygonArea(shape.pointsPx);
@@ -1033,6 +1097,7 @@ function setIndividualShapeEdgeLength(shape, edgeIdx, targetLenMm) {
     }
   }
 
+  syncShapeSegmentsFromPoints(shape);
   recomputeShapeMetrics(shape);
   locks.edges[iA] = true;
 
@@ -1101,6 +1166,7 @@ function applyCalibrationFromValue(rawValue) {
 function addControlPointOnEdge(shape, edgeIdx, imgClickPt = null) {
   if (!shape || shape.circlePx) return;
   pushUndoSnapshot();
+  if (shape.segmentsPx) shape.segmentsPx = null;
   const pts = shape.pointsPx;
   const iA = edgeIdx % pts.length;
   const iB = (edgeIdx + 1) % pts.length;
@@ -1158,6 +1224,7 @@ function deleteControlPoint(shape, vertexIdx) {
     return;
   }
   pushUndoSnapshot();
+  if (shape.segmentsPx) shape.segmentsPx = null;
   shape.pointsPx.splice(vertexIdx, 1);
   // Remap locked edge & angle indices cleanly
   if (shape.lockedAxes) {
@@ -1230,6 +1297,7 @@ function rotateShapeToAngleDeg(shape, targetDeg) {
     const dy = y - cy;
     return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
   });
+  syncShapeSegmentsFromPoints(shape);
   shape.angleDeg = targetDeg;
   recomputeShapeMetrics(shape);
   if (state.calibRef && state.calibRef.shapeId === shape.id) {
@@ -1281,6 +1349,7 @@ function setVertexAngleDeg(shape, vIdx, targetDeg) {
   const targetRad = baseAngle + dirSign * ((targetDeg * Math.PI) / 180);
 
   pts[iNext] = [cur[0] + Math.cos(targetRad) * l2, cur[1] + Math.sin(targetRad) * l2];
+  syncShapeSegmentsFromPoints(shape);
   const locks = ensureLockedAxes(shape);
   locks.angles[vIdx] = targetDeg;
   if (['square', 'rectangle'].includes(shape.kind) && Math.abs(targetDeg - 90) > 1) {
@@ -1319,7 +1388,7 @@ function getImageViewportTransform() {
   if (!state.workingCanvas) return { cw, ch, scale: 1, ox: 0, oy: 0 };
   const iw = state.workingCanvas.width;
   const ih = state.workingCanvas.height;
-  const fitScale = Math.min((cw - 32) / iw, (ch - 32) / ih);
+  const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
   const scale = fitScale * state.imgZoom;
   const ox = (cw - iw * scale) * 0.5 + state.imgPan[0];
   const oy = (ch - ih * scale) * 0.5 + state.imgPan[1];
@@ -1444,13 +1513,13 @@ function renderLeftImageCanvasAndOverlay() {
           html += renderMeasurePillSvg(cx, cy - r - 18, diamVal, s.id, 0, isRed);
         }
       } else if (s.segmentsPx && s.segmentsPx.length > 0) {
-        // Render silky-smooth SVG Arcs + Lines directly over the photo!
+        // Render silky-smooth SVG Arcs + Lines directly over the photo WITH full edge & vertex editing!
         const firstScr = imgToScreen(s.segmentsPx[0].p1[0], s.segmentsPx[0].p1[1]);
         let d = `M ${firstScr[0].toFixed(1)} ${firstScr[1].toFixed(1)}`;
         for (const sg of s.segmentsPx) {
           const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
           if (sg.type === 'arc') {
-            const rScr = (sg.r * tr.scale).toFixed(1);
+            const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
             d += ` A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
           } else {
             d += ` L ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
@@ -1459,11 +1528,99 @@ function renderLeftImageCanvasAndOverlay() {
         d += ' Z';
         html += `<path class="svg-shape-hit" data-img-shape-id="${s.id}" d="${d}"
           fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" />`;
-        if (isSel) {
-          for (const sg of s.segmentsPx) {
-            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
-            html += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4.2" fill="#FFFFFF" stroke="#8A4414" stroke-width="1.8" pointer-events="none" />`;
+
+        // Draw locked arc/line segments in bold RED (#C83228)
+        const locks = s.lockedAxes;
+        if (locks && locks.edges) {
+          s.segmentsPx.forEach((sg, i) => {
+            if (!locks.edges[i]) return;
+            const p1Scr = imgToScreen(sg.p1[0], sg.p1[1]);
+            const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+            if (sg.type === 'arc') {
+              const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
+              const sd = `M ${p1Scr[0].toFixed(1)} ${p1Scr[1].toFixed(1)} A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+              html += `<path d="${sd}" fill="none" stroke="#C83228" stroke-width="3.6" stroke-linecap="round" pointer-events="none" />`;
+            } else {
+              html += `<line x1="${p1Scr[0].toFixed(1)}" y1="${p1Scr[1].toFixed(1)}" x2="${p2Scr[0].toFixed(1)}" y2="${p2Scr[1].toFixed(1)}"
+                stroke="#C83228" stroke-width="3.6" stroke-linecap="round" pointer-events="none" />`;
+            }
+          });
+        }
+
+        // Interactive segment hit targets (click ANY line or arc to edit its length/calibration!)
+        if (state.activeTool !== 'ruler') {
+          const edgeCls = state.activeTool === 'addPoint' ? 'svg-edge-hit add-mode' : 'svg-edge-hit';
+          s.segmentsPx.forEach((sg, i) => {
+            const p1Scr = imgToScreen(sg.p1[0], sg.p1[1]);
+            const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+            if (sg.type === 'arc') {
+              const rScr = Math.max(0.5, sg.r * tr.scale).toFixed(1);
+              const sd = `M ${p1Scr[0].toFixed(1)} ${p1Scr[1].toFixed(1)} A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+              html += `<path class="${edgeCls}" fill="none" data-edge-shape="${s.id}" data-edge-idx="${i}" d="${sd}" />`;
+            } else {
+              html += `<line class="${edgeCls}" data-edge-shape="${s.id}" data-edge-idx="${i}"
+                x1="${p1Scr[0].toFixed(1)}" y1="${p1Scr[1].toFixed(1)}" x2="${p2Scr[0].toFixed(1)}" y2="${p2Scr[1].toFixed(1)}" />`;
+            }
+          });
+        }
+
+        // Clickable dimension pills on selected shape's prominent straight segments (or longest segment)
+        if (state.showImgMeasure && (isSel || state.calibRef?.shapeId === s.id) && state.activeTool !== 'addPoint' && state.activeTool !== 'delPoint') {
+          const [centX, centY] = imgToScreen(s.centroidPx[0], s.centroidPx[1]);
+          const segCandidates = s.segmentsPx
+            .map((sg, idx) => ({ sg, idx, lenPx: Math.hypot(sg.p2[0] - sg.p1[0], sg.p2[1] - sg.p1[1]) }))
+            .filter((item) => item.lenPx * tr.scale >= 36);
+          const pillItems = segCandidates.length <= 8
+            ? segCandidates
+            : segCandidates.sort((a, b) => b.lenPx - a.lenPx).slice(0, 6);
+          for (const { sg, idx, lenPx } of pillItems) {
+            const sA = imgToScreen(sg.p1[0], sg.p1[1]);
+            const sB = imgToScreen(sg.p2[0], sg.p2[1]);
+            const mx = (sA[0] + sB[0]) * 0.5;
+            const my = (sA[1] + sB[1]) * 0.5;
+            const edx = sB[0] - sA[0];
+            const edy = sB[1] - sA[1];
+            const elen = Math.hypot(edx, edy) || 1;
+            let nx = -edy / elen;
+            let ny = edx / elen;
+            if ((mx - centX) * nx + (my - centY) * ny < 0) {
+              nx = -nx;
+              ny = -ny;
+            }
+            const outDist = Math.abs(nx) > Math.abs(ny) ? 28 : 16;
+            const isLockedSeg = Boolean(locks && locks.edges && locks.edges[idx]);
+            const txt = state.calibrated
+              ? `${(lenPx * state.mmPerPx).toFixed(0)} ${unitSuffix}`
+              : `${lenPx.toFixed(0)} px`;
+            html += renderMeasurePillSvg(mx + nx * outDist, my + ny * outDist, txt, s.id, idx, isLockedSeg);
           }
+        }
+
+        // Interactive vertex handles at every arc/line junction (click to edit corner angle!)
+        const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
+        if (state.activeTool !== 'ruler') {
+          const denseCurve = s.segmentsPx.length > 14;
+          s.segmentsPx.forEach((sg, vIdx) => {
+            const hasEditedAngle = angleLocks[vIdx] !== undefined;
+            if (!isSel && !hasEditedAngle && s.segmentsPx.length > 10) return;
+            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
+            const isVSel = isSel && state.selectedVertexIdx === vIdx;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7) : 5.5;
+            const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
+            html += `<g class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}">
+              <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="13" fill="transparent" />
+              <circle class="svg-vertex-dot" cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
+                fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : '2.0'}" />
+            </g>`;
+            if (hasEditedAngle) {
+              const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
+              const bw = Math.max(42, degStr.length * 9.5 + 12);
+              html += `<g pointer-events="none">
+                <rect x="${(vx + 10).toFixed(1)}" y="${(vy - 24).toFixed(1)}" width="${bw.toFixed(1)}" height="23" fill="#E07A00" stroke="#141414" stroke-width="1.4" />
+                <text x="${(vx + 10 + bw * 0.5).toFixed(1)}" y="${(vy - 8).toFixed(1)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13.5" font-weight="700" fill="#FFFFFF">${degStr}</text>
+              </g>`;
+            }
+          });
         }
       } else {
         const scrPts = s.pointsPx.map(([x, y]) => imgToScreen(x, y));
@@ -1539,19 +1696,22 @@ function renderLeftImageCanvasAndOverlay() {
           }
         }
 
-        // Control point handles: angle-edited vertices ALWAYS show in distinct Amber/Orange (#E07A00) with large readable angle!
+        // Control point handles: always easy to click (13px hit zone!) & visible on simple polygons (<=10 pts) even before selecting!
         const angleLocks = (s.lockedAxes && s.lockedAxes.angles) || {};
         if (state.activeTool !== 'ruler') {
           const denseCurve = scrPts.length > 14;
+          const showUnselectedSimple = scrPts.length <= 10;
           scrPts.forEach(([vx, vy], vIdx) => {
             const hasEditedAngle = angleLocks[vIdx] !== undefined;
-            if (!isSel && !hasEditedAngle) return;
+            if (!isSel && !hasEditedAngle && !showUnselectedSimple) return;
             const isVSel = isSel && state.selectedVertexIdx === vIdx;
-            const r = hasEditedAngle ? 8.5 : isVSel ? 8 : denseCurve ? 4.8 : 6.5;
+            const r = hasEditedAngle ? 8.5 : isVSel ? 8.5 : isSel ? (denseCurve ? 5.2 : 7.0) : 5.5;
             const fillV = hasEditedAngle ? '#E07A00' : isVSel ? '#C83228' : '#FFFFFF';
-            html += `<circle class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}"
-              cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
-              fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.5' : '2.2'}" />`;
+            html += `<g class="svg-vertex-handle" data-vertex-shape="${s.id}" data-vertex-idx="${vIdx}">
+              <circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="13" fill="transparent" />
+              <circle class="svg-vertex-dot" cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r}"
+                fill="${fillV}" stroke="#141414" stroke-width="${hasEditedAngle ? '2.4' : denseCurve && !isVSel ? '1.6' : '2.2'}" />
+            </g>`;
             if (hasEditedAngle) {
               const degStr = `${Number(angleLocks[vIdx]).toFixed(0)}°`;
               const bw = Math.max(42, degStr.length * 9.5 + 12);
@@ -2101,6 +2261,13 @@ els.btnQuickArcsLines.addEventListener('click', () => {
   runDetection();
 });
 
+els.sliderFidelity.addEventListener('input', () => {
+  state.fidelity = parseInt(els.sliderFidelity.value, 10);
+  els.valFidelity.textContent = `${state.fidelity} / 10`;
+  savePersistedSettings();
+  scheduleRedetect();
+});
+
 els.sliderMinAngle.addEventListener('input', () => {
   state.minCurveAngleDeg = parseInt(els.sliderMinAngle.value, 10);
   els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
@@ -2302,6 +2469,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.detectionMode = 'sketch';
   state.sensitivity = 14;
   state.closing = 2;
+  state.fidelity = 5;
   state.minCurveAngleDeg = 10;
   state.minAreaPct = 0.35;
   state.rectify90 = true;
@@ -2316,6 +2484,8 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   els.valSensitivity.textContent = '14';
   els.sliderClosing.value = '2';
   els.valClosing.textContent = '2 px';
+  els.sliderFidelity.value = '5';
+  els.valFidelity.textContent = '5 / 10';
   els.sliderMinAngle.value = '10';
   els.valMinAngle.textContent = '10°';
   els.sliderMinArea.value = '0.35';

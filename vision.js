@@ -889,35 +889,30 @@ function chaikinSmoothClosed(pts, iterations = 2) {
   return cur;
 }
 
-function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx = Infinity) {
+function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, minStepPx = 2.5) {
   if (spanPts.length <= 2) return spanPts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
   const out = [spanPts[0]];
-  let accAngle = 0;
-  let accLen = 0;
-  let prevDir = null;
+  let lastKeptDir = null;
 
   const limit = closed ? spanPts.length : spanPts.length - 1;
   for (let i = 1; i < limit; i++) {
-    const a = spanPts[i - 1];
+    const prevKept = out[out.length - 1];
     const b = spanPts[i];
     const c = spanPts[(i + 1) % spanPts.length];
-    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const l1 = Math.hypot(b[0] - prevKept[0], b[1] - prevKept[1]);
     const l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-    if (l1 < 0.35 || l2 < 0.35) continue;
+    if (l1 < minStepPx || l2 < 0.8) continue;
 
-    const dir1 = prevDir !== null ? prevDir : Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const dir1 = lastKeptDir !== null ? lastKeptDir : Math.atan2(b[1] - prevKept[1], b[0] - prevKept[0]);
     const dir2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
     let dTheta = Math.abs(dir2 - dir1);
     if (dTheta > Math.PI) dTheta = 2 * Math.PI - dTheta;
-    accAngle += (dTheta * 180) / Math.PI;
-    accLen += l1;
-    prevDir = dir2;
+    const turnDeg = (dTheta * 180) / Math.PI;
 
-    if (accAngle >= threshold || accLen >= maxSegLenPx) {
+    if (turnDeg >= threshold) {
       out.push(b);
-      accAngle = 0;
-      accLen = 0;
+      lastKeptDir = dir2;
     }
   }
 
@@ -925,6 +920,78 @@ function sampleSpanByTurnAngle(spanPts, minAngleDeg, closed = false, maxSegLenPx
     out.push(spanPts[spanPts.length - 1]);
   }
   return out;
+}
+
+// Collapse short hand-drawn corner chamfers (2 close dots around 1 blunt marker corner) into the exact intersection apex
+function collapseBluntCornerChamfers(pts, perim, tol) {
+  let cur = pts.slice();
+  const maxRel = 0.28 + tol * 0.032; // at tol=5 -> 0.44 of shorter neighbor
+  const maxPerimFrac = 0.038 + tol * 0.0065; // at tol=5 -> 7.05% of perimeter
+
+  for (let pass = 0; pass < 4; pass++) {
+    const n = cur.length;
+    if (n <= 3) break;
+    let merged = false;
+
+    for (let i = 0; i < n; i++) {
+      const iPrev = (i - 1 + n) % n;
+      const iNext = (i + 1) % n;
+      const iNext2 = (i + 2) % n;
+      const P = cur[iPrev];
+      const A = cur[i];
+      const B = cur[iNext];
+      const Q = cur[iNext2];
+
+      const lAB = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const lPA = Math.hypot(A[0] - P[0], A[1] - P[1]);
+      const lBQ = Math.hypot(Q[0] - B[0], Q[1] - B[1]);
+
+      if (lAB > perim * maxPerimFrac) continue;
+      if (lAB > Math.min(lPA, lBQ) * maxRel) continue;
+
+      // Check angle between incoming edge (P->A) and outgoing edge (B->Q)
+      const d1x = A[0] - P[0];
+      const d1y = A[1] - P[1];
+      const d2x = Q[0] - B[0];
+      const d2y = Q[1] - B[1];
+      if (lPA < 1e-4 || lBQ < 1e-4) continue;
+      const cosT = Math.max(-1, Math.min(1, (d1x * d2x + d1y * d2y) / (lPA * lBQ)));
+      const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
+      if (turnDeg < 22 || turnDeg > 158) continue;
+
+      // Compute exact line-line intersection of (P->A) and (B->Q)
+      const det = d1x * d2y - d1y * d2x;
+      if (Math.abs(det) < 1e-5) continue;
+      const t = ((B[0] - P[0]) * d2y - (B[1] - P[1]) * d2x) / det;
+      const ix = P[0] + t * d1x;
+      const iy = P[1] + t * d1y;
+
+      const midX = (A[0] + B[0]) * 0.5;
+      const midY = (A[1] + B[1]) * 0.5;
+      const distMid = Math.hypot(ix - midX, iy - midY);
+      const distA = Math.hypot(ix - A[0], iy - A[1]);
+      const distB = Math.hypot(ix - B[0], iy - B[1]);
+
+      // Accept only if intersection sits cleanly right at the real corner apex
+      if (distMid <= Math.max(12, lAB * 1.65) && distA <= Math.max(18, lAB * 2.1) && distB <= Math.max(18, lAB * 2.1)) {
+        const nextPts = [];
+        for (let k = 0; k < n; k++) {
+          if (k === i) {
+            nextPts.push([ix, iy]);
+          } else if (k === iNext) {
+            continue;
+          } else {
+            nextPts.push(cur[k]);
+          }
+        }
+        cur = nextPts;
+        merged = true;
+        break;
+      }
+    }
+    if (!merged) break;
+  }
+  return cur;
 }
 
 // Compute macroscopic turn angle at vertex i by walking EXACTLY lookDist px backward & forward (interpolated on edges!)
@@ -973,14 +1040,15 @@ function computeMacroTurnDeg(pts, idx, lookDist) {
   return (Math.acos(cosT) * 180) / Math.PI;
 }
 
-function simplifyByMinAngle(pts, minAngleDeg) {
+function simplifyByMinAngle(pts, minAngleDeg, tolerance = 5) {
   if (pts.length <= 3) return pts.slice();
   const threshold = Math.max(2, Math.min(45, minAngleDeg));
+  const tol = Math.max(1, Math.min(15, tolerance));
   const perim = polygonPerimeter(pts);
-  const minCornerSeg = threshold >= 10 ? Math.max(6, Math.min(18, perim * 0.016)) : 2.5;
-  const lookDist = Math.max(12, Math.min(26, perim * 0.03));
+  const minCornerSeg = tol >= 3 ? Math.max(5, Math.min(20, perim * (0.004 + tol * 0.0022))) : 2.0;
+  const lookDist = Math.max(10, Math.min(28, perim * 0.03));
 
-  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak — captures pentagons/hexagons while ignoring smooth curves!)
+  // Step 1: Identify true macroscopic sharp corners (turn >= 34° at local peak)
   const n = pts.length;
   const turnAt = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -996,7 +1064,6 @@ function simplifyByMinAngle(pts, minAngleDeg) {
     const prevT = turnAt[prevIdx];
     const nextT = turnAt[nextIdx];
     if ((prevNear && turnAt[i] < prevT) || (nextNear && turnAt[i] < nextT)) continue;
-    // Only reject smooth arcs when BOTH close neighbors have nearly identical gentle curvature
     if (prevNear && nextNear && prevT > turnAt[i] * 0.85 && nextT > turnAt[i] * 0.85 && turnAt[i] < 52) continue;
     if (sharpIndices.length > 0) {
       const lastPt = pts[sharpIndices[sharpIndices.length - 1]];
@@ -1010,21 +1077,24 @@ function simplifyByMinAngle(pts, minAngleDeg) {
     sharpIndices.push(i);
   }
 
-  // Curve sampling step: tighter angle (~0.62x) & generous point spacing so curves stay silky & true to the drawing!
-  const curveAngleStep = Math.max(2, threshold * 0.62);
-  const maxCurveSegLen = Math.max(18, Math.min(60, perim / 24));
-
-  // Case A: Smooth closed curve (circle, oval, organic/freeform loop — NO sharp corners!)
+  // Case A: Pure smooth closed curve (circle, oval, organic flower — NO sharp corners!)
+  const minStepPx = Math.max(2.2, 1.4 + tol * 0.48);
+  const curveRdpEps = 0.25 + tol * 0.24; // keeps curves super faithful with minimum redundant control points
   if (sharpIndices.length === 0) {
-    const smooth = chaikinSmoothClosed(pts, 3);
-    const sampled = sampleSpanByTurnAngle(smooth, curveAngleStep, true, maxCurveSegLen);
-    return sampled.length >= 6 ? sampled : smooth;
+    const smooth = chaikinSmoothClosed(pts, 2);
+    const sampled = sampleSpanByTurnAngle(smooth, threshold, true, minStepPx);
+    const clean = rdpClosed(sampled.length >= 6 ? sampled : smooth, curveRdpEps);
+    return clean.length >= 6 ? clean : sampled;
   }
 
-  // Case B: Shape with sharp corners (straight sides AND/OR curved arcs like arched windows, curved panels, D-shapes!)
+  // Case B: Shape with sharp corners (straight hand-drawn edges stay 100% straight; genuine curves stay smooth!)
   const result = [];
   let hasAnyCurvedSpan = false;
   const k = sharpIndices.length;
+  // Tolerance controls how much hand-wobble is flattened to a straight edge vs treated as a real curve
+  const curveMinPx = 3.2 + tol * 1.25;             // at tol=5 -> 9.45 px
+  const curveMinRatio = 0.018 + tol * 0.0068;      // at tol=5 -> 5.2% of chord
+
   for (let s = 0; s < k; s++) {
     const startIdx = sharpIndices[s];
     const endIdx = sharpIndices[(s + 1) % k];
@@ -1046,18 +1116,17 @@ function simplifyByMinAngle(pts, minAngleDeg) {
       if (d > maxDev) maxDev = d;
     }
 
-    // Even a gentle curve (>= 4 points & > 1.8% bow over chord) is preserved with rich smooth control points!
-    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(2.4, chordLen * 0.018);
+    const isCurvedSpan = span.length >= 4 && maxDev > Math.max(curveMinPx, chordLen * curveMinRatio);
     let processedSpan;
     if (isCurvedSpan) {
       hasAnyCurvedSpan = true;
-      const smoothed = chaikinSmoothOpen(span, 3);
-      const spanMaxLen = Math.max(16, Math.min(48, chordLen / 8));
-      processedSpan = sampleSpanByTurnAngle(smoothed, curveAngleStep, false, spanMaxLen);
+      const smoothed = chaikinSmoothOpen(span, 2);
+      const angSampled = sampleSpanByTurnAngle(smoothed, threshold, false, minStepPx);
+      processedSpan = rdpOpen(angSampled, curveRdpEps);
     } else {
-      // Straight span between sharp corners (clean straight line without marker jitter)
-      const eps = Math.max(2.0, chordLen * 0.022 * Math.min(1.8, threshold / 12));
-      processedSpan = rdpOpen(span, eps);
+      // Straight span between sharp corners: cleanly simplify hand wobble!
+      const straightEps = Math.max(2.5, chordLen * (0.012 + tol * 0.0055));
+      processedSpan = rdpOpen(span, straightEps);
     }
 
     for (let j = 0; j < processedSpan.length - 1; j++) {
@@ -1067,8 +1136,9 @@ function simplifyByMinAngle(pts, minAngleDeg) {
 
   let kept = result.length >= 3 ? result : pts.slice();
 
-  // Only prune tiny corner micro-bevels on purely straight polygonal shapes (NEVER strip control points from curves!)
-  if (!hasAnyCurvedSpan && kept.length <= 12) {
+  // Prune tiny marker-corner micro-bevels & collapse blunt hand-drawn corner chamfers into exact apex corners
+  if (!hasAnyCurvedSpan && kept.length <= 18) {
+    kept = collapseBluntCornerChamfers(kept, perim, tol);
     for (let pass = 0; pass < 3; pass++) {
       if (kept.length <= 3) break;
       const pruned = [];
@@ -1086,7 +1156,7 @@ function simplifyByMinAngle(pts, minAngleDeg) {
         if (l1 < 1.5 || l2 < 1.5) continue;
         const cosT = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
         const turnDeg = (Math.acos(cosT) * 180) / Math.PI;
-        if (turnDeg >= threshold) pruned.push(cur);
+        if (turnDeg >= Math.max(10, threshold)) pruned.push(cur);
       }
       if (pruned.length >= 3 && pruned.length < kept.length) {
         kept = pruned;
@@ -1142,15 +1212,19 @@ function tryFitLineOrArc(span, i0, i1, tol) {
     num += u * (u * u + v * v - halfLSq);
     den += 2 * u * u;
   }
-  if (den < 1e-6) return null;
+  if (den < 1e-6) {
+    return maxLineErr <= tol ? { type: 'line', p1: A, p2: B, bulgeScreen: 0 } : null;
+  }
 
   const h = num / den;
   const cx = mx + h * nx;
   const cy = my + h * ny;
   const r = Math.hypot(A[0] - cx, A[1] - cy);
 
-  // Reject absurdly huge flat radii (treat as line or split)
-  if (!Number.isFinite(r) || r < 2 || r > Math.max(4000, L * 40)) return null;
+  // Huge flat radius -> cleanly accept as a straight line if within tolerance
+  if (!Number.isFinite(r) || r < 2 || r > Math.max(4000, L * 35)) {
+    return maxLineErr <= tol ? { type: 'line', p1: A, p2: B, bulgeScreen: 0 } : null;
+  }
 
   // Verify every interior point lies within radial tolerance `tol`
   let maxArcErr = 0;
@@ -1204,24 +1278,19 @@ function tryFitLineOrArc(span, i0, i1, tol) {
   };
 }
 
-export function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
+export function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10, tolerance = 5) {
   if (!rawPts || rawPts.length < 3) return [];
   const perim = polygonPerimeter(rawPts);
   // Pre-smooth staircase cleanly while preserving sharp corners
-  const baseEps = Math.max(0.75, Math.min(1.6, perim * 0.0014));
+  const baseEps = Math.max(0.75, Math.min(2.0, perim * 0.0014));
   const cleaned = rdpClosed(rawPts, baseEps);
   const lookDist = Math.max(10, Math.min(24, perim * 0.028));
   const n = cleaned.length;
 
-  // Detect sharp corners AND curvature inflection points (convex <-> concave transitions!)
+  // Detect sharp corners
   const turnAt = new Float32Array(n);
-  const signedCurv = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     turnAt[i] = computeMacroTurnDeg(cleaned, i, lookDist);
-    const prev = cleaned[(i - 1 + n) % n];
-    const cur = cleaned[i];
-    const next = cleaned[(i + 1) % n];
-    signedCurv[i] = (cur[0] - prev[0]) * (next[1] - cur[1]) - (cur[1] - prev[1]) * (next[0] - cur[0]);
   }
 
   const splitIndices = [];
@@ -1231,15 +1300,15 @@ export function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
     const prevNear = Math.hypot(cleaned[i][0] - cleaned[prevIdx][0], cleaned[i][1] - cleaned[prevIdx][1]) < lookDist;
     const nextNear = Math.hypot(cleaned[i][0] - cleaned[nextIdx][0], cleaned[i][1] - cleaned[nextIdx][1]) < lookDist;
     const isSharp =
-      turnAt[i] >= 44 &&
+      turnAt[i] >= 40 &&
       !(prevNear && turnAt[i] < turnAt[prevIdx]) &&
       !(nextNear && turnAt[i] < turnAt[nextIdx]) &&
       !(prevNear && nextNear && turnAt[prevIdx] > turnAt[i] * 0.85 && turnAt[nextIdx] > turnAt[i] * 0.85 && turnAt[i] < 55);
     if (isSharp) splitIndices.push(i);
   }
 
-  // Tolerance scales gently with user's minCurveAngleDeg (smaller angle = tighter arc fit!)
-  const tol = Math.max(1.2, Math.min(5.5, (perim * 0.0018) * (minCurveAngleDeg / 10)));
+  // Tolerance scales directly with the user's Tolerance slider (1..15)
+  const tol = Math.max(0.8, Math.min(8.0, perim * 0.00045 * tolerance * (minCurveAngleDeg / 10)));
 
   const fitOpenSpan = (span) => {
     const segs = [];
@@ -1317,7 +1386,7 @@ export function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
         const d = pointToSegmentDist(span[j], startPt, endPt);
         if (d > maxDev) maxDev = d;
       }
-      if (span.length >= 4 && maxDev > Math.max(2.0, chordLen * 0.015)) {
+      if (span.length >= 4 && maxDev > Math.max(3.2 + tolerance * 1.25, chordLen * (0.018 + tolerance * 0.0068))) {
         const smooth = chaikinSmoothOpen(span, 2);
         allSegs.push(...fitOpenSpan(smooth));
       } else {
@@ -1326,12 +1395,43 @@ export function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
     }
   }
 
-  return allSegs;
+  // Merge consecutive near-collinear line segments so inflection zones never fragment into tiny lines
+  const merged = [];
+  for (const sg of allSegs) {
+    if (
+      merged.length > 0 &&
+      merged[merged.length - 1].type === 'line' &&
+      sg.type === 'line'
+    ) {
+      const prev = merged[merged.length - 1];
+      const d = pointToSegmentDist(prev.p2, prev.p1, sg.p2);
+      if (d <= Math.max(1.2, tol * 0.85)) {
+        prev.p2 = sg.p2;
+        continue;
+      }
+    }
+    merged.push({ ...sg });
+  }
+  if (
+    merged.length > 2 &&
+    merged[0].type === 'line' &&
+    merged[merged.length - 1].type === 'line'
+  ) {
+    const first = merged[0];
+    const last = merged[merged.length - 1];
+    if (pointToSegmentDist(first.p1, last.p1, first.p2) <= Math.max(1.2, tol * 0.85)) {
+      last.p2 = first.p2;
+      merged.shift();
+    }
+  }
+
+  return merged;
 }
 
 function classifyAndRectifyContour(rawPts, options) {
   const {
     minCurveAngleDeg = 10,
+    tolerance = 5,
     rectify90 = true,
     autoCircle = true,
     arcsAndLines = false,
@@ -1345,10 +1445,10 @@ function classifyAndRectifyContour(rawPts, options) {
   const centroid = polygonCentroid(rawPts);
   const obb = computeMinimumOBB(rawPts);
 
-  // 1. Fine RDP removes 1-pixel staircase while preserving even gentle curves & sharp corners
-  const baseEps = Math.max(0.85, Math.min(2.0, perim * 0.0016));
+  // 1. Tolerance-aware RDP removes 1-pixel staircase while keeping sharp corners & genuine curves
+  const baseEps = Math.max(0.85, Math.min(5.5, perim * 0.00055 * tolerance));
   const rdpPts = rdpClosed(rawPts, baseEps);
-  let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg);
+  let simp = simplifyByMinAngle(rdpPts, minCurveAngleDeg, tolerance);
 
   // 2. Circle detection check (only active when autoCircle is enabled!)
   const circularity = (4 * Math.PI * area) / (hullPerim * hullPerim + 1e-6);
@@ -1492,13 +1592,12 @@ function classifyAndRectifyContour(rawPts, options) {
     };
   }
 
-  // 6. Named Polygons (or Arcs & Lines smooth CAD representation when arcsAndLines is ON!)
+  // 6. Named Polygons (or Arcs & Lines smooth CAD representation when arcsAndLines is ON AND real arcs exist!)
   let segmentsPx = null;
   if (arcsAndLines) {
-    const fitted = fitArcsAndLinesToContour(rawPts, minCurveAngleDeg);
-    if (fitted.length >= 2) {
+    const fitted = fitArcsAndLinesToContour(rawPts, minCurveAngleDeg, tolerance);
+    if (fitted.length >= 2 && fitted.some((sg) => sg.type === 'arc')) {
       segmentsPx = fitted;
-      // Use the exact arc/line transition vertices as the shape's clean control points!
       simp = fitted.map((seg) => seg.p1);
     }
   }
@@ -1544,6 +1643,7 @@ export function detectShapesFromCanvas(canvas, options = {}) {
     mode = 'sketch',
     sensitivity = 14,
     closing = 2,
+    tolerance = 5,
     minCurveAngleDeg = 10,
     minAreaPct = 0.35,
     rectify90 = true,
@@ -1595,21 +1695,49 @@ export function detectShapesFromCanvas(canvas, options = {}) {
   const candidateContours = [];
 
   if (mode === 'sketch') {
-    // 1) Enclosed background regions (clean single-line shapes inside closed strokes!)
+    // 1) Detect solid filled dark shapes FIRST (e.g. logos like IAAC, flower silhouette, filled dark parts)
+    const fg = labelComponents(mask, w, h, 1);
+    const solidFgIds = new Set();
+    const solidFgContours = [];
+    for (const c of fg.components) {
+      if (c.touchesBorder || c.area < minAreaPx || c.area > maxAreaPx) continue;
+      const boxArea = (c.maxX - c.minX + 1) * (c.maxY - c.minY + 1);
+      if (c.area / boxArea >= 0.42) {
+        const pts = traceComponentOuterBoundary(fg.labels, w, h, c);
+        if (pts.length >= 3) {
+          solidFgIds.add(c.id);
+          solidFgContours.push({ comp: c, pts });
+        }
+      }
+    }
+
+    // 2) Enclosed background regions:
+    //    - Regular sketched shapes (area >= minAreaPx)
+    //    - Small interior counter holes inside solid shapes (like the holes inside 'a' in IAAC, down to minAreaPx * 0.08!)
     const bg = labelComponents(mask, w, h, 0);
-    // Estimate average ink stroke half-width for accurate centerline alignment
     let inkCount = 0;
     for (let i = 0; i < mask.length; i++) if (mask[i]) inkCount++;
 
-    const validBgComps = bg.components.filter(
-      (c) => !c.touchesBorder && c.area >= minAreaPx && c.area <= maxAreaPx
-    );
+    const holeMinAreaPx = Math.max(20, minAreaPx * 0.08);
+    const validBgComps = bg.components.filter((c) => {
+      if (c.touchesBorder || c.area > maxAreaPx) return false;
+      if (c.area >= minAreaPx) return true;
+      if (c.area >= holeMinAreaPx && solidFgIds.size > 0) {
+        // Check if this small enclosed white region is surrounded by a solid foreground shape (e.g. letter counter hole!)
+        const borderIdx = Math.max(0, c.startY * w + Math.max(0, c.startX - 1));
+        const topIdx = Math.max(0, Math.max(0, c.startY - 1) * w + c.startX);
+        if (solidFgIds.has(fg.labels[borderIdx]) || solidFgIds.has(fg.labels[topIdx])) {
+          return true;
+        }
+      }
+      return false;
+    });
 
     let totalBoundLen = 0;
     const bgTraced = validBgComps.map((c) => {
       const pts = traceComponentOuterBoundary(bg.labels, w, h, c);
       totalBoundLen += polygonPerimeter(pts);
-      return { comp: c, pts };
+      return { comp: c, pts, isSmallSolidHole: c.area < minAreaPx };
     });
 
     const estHalfStroke =
@@ -1619,36 +1747,26 @@ export function detectShapesFromCanvas(canvas, options = {}) {
       if (item.pts.length >= 3) {
         candidateContours.push({
           rawPts: item.pts,
-          source: 'enclosedBg',
-          expandHalfStrokePx: estHalfStroke
+          source: item.isSmallSolidHole ? 'solidHole' : 'enclosedBg',
+          expandHalfStrokePx: item.isSmallSolidHole ? 0 : estHalfStroke
         });
       }
     }
 
-    // 2) Also detect solid filled dark shapes (e.g., filled black square on paper)
-    const fg = labelComponents(mask, w, h, 1);
-    for (const c of fg.components) {
-      if (c.touchesBorder || c.area < minAreaPx || c.area > maxAreaPx) continue;
-      const boxArea = (c.maxX - c.minX + 1) * (c.maxY - c.minY + 1);
-      // Only include as solid if its fill ratio is genuinely solid (not a thin marker outline)
-      if (c.area / boxArea >= 0.48) {
-        const pts = traceComponentOuterBoundary(fg.labels, w, h, c);
-        if (pts.length >= 3) {
-          // Avoid duplicating if an enclosedBg region already matches this centroid closely
-          const cent = polygonCentroid(pts);
-          const dup = candidateContours.some((existing) => {
-            const ec = polygonCentroid(existing.rawPts);
-            const ea = polygonArea(existing.rawPts);
-            return Math.hypot(ec[0] - cent[0], ec[1] - cent[1]) < 12 && Math.abs(ea - c.area) / Math.max(ea, c.area) < 0.25;
-          });
-          if (!dup) {
-            candidateContours.push({
-              rawPts: pts,
-              source: 'solidFg',
-              expandHalfStrokePx: 0
-            });
-          }
-        }
+    // Add non-duplicate solid foreground contours
+    for (const item of solidFgContours) {
+      const cent = polygonCentroid(item.pts);
+      const dup = candidateContours.some((existing) => {
+        const ec = polygonCentroid(existing.rawPts);
+        const ea = polygonArea(existing.rawPts);
+        return Math.hypot(ec[0] - cent[0], ec[1] - cent[1]) < 12 && Math.abs(ea - item.comp.area) / Math.max(ea, item.comp.area) < 0.25;
+      });
+      if (!dup) {
+        candidateContours.push({
+          rawPts: item.pts,
+          source: 'solidFg',
+          expandHalfStrokePx: 0
+        });
       }
     }
   } else {
@@ -1677,6 +1795,7 @@ export function detectShapesFromCanvas(canvas, options = {}) {
   let shapes = candidateContours.map((cand) => {
     const res = classifyAndRectifyContour(cand.rawPts, {
       minCurveAngleDeg,
+      tolerance,
       rectify90,
       autoCircle,
       arcsAndLines,
