@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=15';
+} from './vision.js?v=17';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=15';
+} from './dxf.js?v=17';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -33,6 +33,14 @@ const I18N = {
     btnPlanPdf: 'Plano / PDF',
     btnInspectDxf: 'Ver / Abrir DXF',
     btnDownloadDxf: 'DESCARGAR .DXF',
+    btnShareDxf: 'COMPARTIR',
+    btnShareDxfFull: 'COMPARTIR .DXF (WHATSAPP)',
+    mobSettingsTitle: 'AJUSTES Y OPCIONES',
+    mobTabPhoto: 'DIBUJO',
+    mobTabDxf: 'VER DXF',
+    mobTabSplit: 'DOBLE',
+    mobBtnUpload: 'FOTO / SUBIR',
+    mobBtnShare: 'ENVIAR',
     sec01Title: '01 / Subir Dibujo',
     btnReset: 'Restaurar todo',
     uploadTitle: 'SUBIR O HACER FOTO',
@@ -127,6 +135,8 @@ const I18N = {
     toastPointDeleted: 'Punto de control eliminado',
     toastMinPoints: 'Un polígono necesita al menos 3 puntos',
     toastAngleFixed: 'Ángulo fijado',
+    toastShared: 'DXF listo para enviar',
+    toastShareFallback: 'DXF descargado — adjúntalo en WhatsApp',
     toastUndo: 'Cambio deshecho'
   },
   en: {
@@ -142,6 +152,14 @@ const I18N = {
     btnPlanPdf: 'Plan / PDF',
     btnInspectDxf: 'View / Open DXF',
     btnDownloadDxf: 'DOWNLOAD .DXF',
+    btnShareDxf: 'SHARE',
+    btnShareDxfFull: 'SHARE .DXF (WHATSAPP)',
+    mobSettingsTitle: 'SETTINGS & OPTIONS',
+    mobTabPhoto: 'DRAWING',
+    mobTabDxf: 'VIEW DXF',
+    mobTabSplit: 'SPLIT',
+    mobBtnUpload: 'PHOTO / UPLOAD',
+    mobBtnShare: 'SHARE',
     sec01Title: '01 / Upload Drawing',
     btnReset: 'Reset all',
     uploadTitle: 'UPLOAD OR TAKE PHOTO',
@@ -234,6 +252,8 @@ const I18N = {
     toastPointAdded: 'Control point added',
     toastPointDeleted: 'Control point removed',
     toastMinPoints: 'A polygon needs at least 3 points',
+    toastShared: 'DXF shared',
+    toastShareFallback: 'DXF downloaded — attach it in WhatsApp',
     toastUndo: 'Undone'
   },
   nl: {
@@ -249,6 +269,14 @@ const I18N = {
     btnPlanPdf: 'Plan / PDF',
     btnInspectDxf: 'Bekijk / Open DXF',
     btnDownloadDxf: 'DOWNLOAD .DXF',
+    btnShareDxf: 'DELEN',
+    btnShareDxfFull: 'DEEL .DXF (WHATSAPP)',
+    mobSettingsTitle: 'INSTELLINGEN & OPTIES',
+    mobTabPhoto: 'TEKENING',
+    mobTabDxf: 'BEKIJK DXF',
+    mobTabSplit: 'DUBBEL',
+    mobBtnUpload: 'FOTO / UPLOAD',
+    mobBtnShare: 'DELEN',
     sec01Title: '01 / Tekening Uploaden',
     btnReset: 'Alles resetten',
     uploadTitle: 'FOTO UPLOADEN OF MAKEN',
@@ -341,6 +369,8 @@ const I18N = {
     toastPointAdded: 'Controlepunt toegevoegd',
     toastPointDeleted: 'Controlepunt verwijderd',
     toastMinPoints: 'Een polygoon heeft minimaal 3 punten nodig',
+    toastShared: 'DXF gedeeld',
+    toastShareFallback: 'DXF gedownload — voeg toe in WhatsApp',
     toastUndo: 'Ongedaan gemaakt'
   }
 };
@@ -417,7 +447,9 @@ const state = {
   dxfIncludeBoard: false,
 
   cadModel: null,
-  advancedOpen: false
+  advancedOpen: false,
+  mobileView: 'photo',
+  mobileSheetOpen: false
 };
 
 // ============================================================================
@@ -425,7 +457,12 @@ const state = {
 // ============================================================================
 const els = {
   fileInputImage: document.getElementById('fileInputImage'),
+  fileInputCamera: document.getElementById('fileInputCamera'),
   fileInputDxf: document.getElementById('fileInputDxf'),
+  appSidebar: document.getElementById('appSidebar'),
+  mobileSheetBackdrop: document.getElementById('mobileSheetBackdrop'),
+  viewportsSection: document.getElementById('viewportsSection'),
+  btnMobSettings: document.getElementById('btnMobSettings'),
   uploadDropzone: document.getElementById('uploadDropzone'),
   emptyStagePrompt: document.getElementById('emptyStagePrompt'),
   imageStageWrapper: document.getElementById('imageStageWrapper'),
@@ -479,7 +516,7 @@ const els = {
   quickMeasurePopover: document.getElementById('quickMeasurePopover'),
   qmTitle: document.getElementById('qmTitle'),
   qmInput: document.getElementById('qmInput'),
-  qmUnitLabel: document.getElementById('qmUnitLabel'),
+  qmUnitSelect: document.getElementById('qmUnitSelect'),
 
   vertexAnglePopover: document.getElementById('vertexAnglePopover'),
   vaTitle: document.getElementById('vaTitle'),
@@ -622,7 +659,7 @@ function loadPersistedSettings() {
     els.chkAutoLevel.checked = state.autoLevel;
     els.chkInvert.checked = state.invert;
     els.selectUnit.value = state.unit;
-    els.qmUnitLabel.textContent = state.unit;
+    if (els.qmUnitSelect) els.qmUnitSelect.value = state.unit;
     document.getElementById('selectDxfEntityType').value = state.dxfEntityType;
     document.getElementById('selectDxfOrigin').value = state.dxfOriginMode;
     document.getElementById('chkDxfIncludeLabels').checked = state.dxfIncludeLabels;
@@ -727,6 +764,7 @@ function handleImageFile(file) {
       ctx.drawImage(img, 0, 0, c.width, c.height);
       loadCanvasAsSource(c, file.name, null);
       document.querySelectorAll('[data-sample]').forEach((b) => b.classList.remove('active'));
+      setMobileSheetOpen(false);
     };
     img.src = ev.target.result;
   };
@@ -1345,17 +1383,32 @@ function setVertexAngleDeg(shape, vIdx, targetDeg) {
   // Determine signed rotation direction from v1 -> v2 so we preserve orientation (CW/CCW)
   const cross = v1x * v2y - v1y * v2x;
   const dirSign = cross >= 0 ? 1 : -1;
-  const baseAngle = Math.atan2(v1y, v1x);
-  const targetRad = baseAngle + dirSign * ((targetDeg * Math.PI) / 180);
-
-  pts[iNext] = [cur[0] + Math.cos(targetRad) * l2, cur[1] + Math.sin(targetRad) * l2];
-  syncShapeSegmentsFromPoints(shape);
   const locks = ensureLockedAxes(shape);
+  const prevEdgeLocked = Boolean(locks.edges && locks.edges[iPrev]);
+  const nextEdgeLocked = Boolean(locks.edges && locks.edges[vIdx]);
+
+  if (nextEdgeLocked && !prevEdgeLocked) {
+    // Outgoing edge is locked in red -> rotate incoming edge around cur instead!
+    const l1 = Math.hypot(v1x, v1y);
+    if (l1 < 1e-4) return;
+    const baseAngle2 = Math.atan2(v2y, v2x);
+    const targetRad1 = baseAngle2 - dirSign * ((targetDeg * Math.PI) / 180);
+    pts[iPrev] = [cur[0] + Math.cos(targetRad1) * l1, cur[1] + Math.sin(targetRad1) * l1];
+  } else {
+    const baseAngle = Math.atan2(v1y, v1x);
+    const targetRad = baseAngle + dirSign * ((targetDeg * Math.PI) / 180);
+    pts[iNext] = [cur[0] + Math.cos(targetRad) * l2, cur[1] + Math.sin(targetRad) * l2];
+  }
+
+  syncShapeSegmentsFromPoints(shape);
   locks.angles[vIdx] = targetDeg;
   if (['square', 'rectangle'].includes(shape.kind) && Math.abs(targetDeg - 90) > 1) {
     shape.kind = 'quad';
   }
   recomputeShapeMetrics(shape);
+  if (state.calibRef && state.calibRef.shapeId === shape.id) {
+    selectEdgeCalibrationForShape(shape, state.calibRef.edgeIdx || 0, false);
+  }
   els.vertexAnglePopover.hidden = true;
   updateAllViews();
   showToast(`${t('toastAngleFixed')}: ${targetDeg}°`);
@@ -1367,15 +1420,18 @@ function showVertexAnglePopover(shape, vIdx) {
   if (!pt) return;
   const [sx, sy] = imgToScreen(pt[0], pt[1]);
   const wrap = els.imageStageWrapper;
+  const pop = els.vertexAnglePopover;
   const deg = computeVertexAngleDeg(shape.pointsPx, vIdx);
   els.quickMeasurePopover.hidden = true;
-  els.vertexAnglePopover.hidden = false;
+  pop.hidden = false;
   els.vaTitle.textContent = `${shape.index} · punto ${vIdx + 1} (${deg.toFixed(0)}°)`;
   els.vaInput.value = deg.toFixed(1).replace(/\.0$/, '');
-  const left = Math.max(12, Math.min(wrap.clientWidth - 240, sx + 14));
-  const top = Math.max(12, Math.min(wrap.clientHeight - 120, sy - 48));
-  els.vertexAnglePopover.style.left = `${left}px`;
-  els.vertexAnglePopover.style.top = `${top}px`;
+  const popW = pop.offsetWidth || 265;
+  const popH = pop.offsetHeight || 130;
+  const left = Math.max(8, Math.min(wrap.clientWidth - popW - 8, sx - popW * 0.5));
+  const top = Math.max(8, Math.min(wrap.clientHeight - popH - 8, sy - popH - 14));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
 }
 
 // ============================================================================
@@ -1410,17 +1466,20 @@ function showQuickMeasurePopoverAtImagePt(imgPt) {
   const [sx, sy] = imgToScreen(imgPt[0], imgPt[1]);
   const wrap = els.imageStageWrapper;
   const pop = els.quickMeasurePopover;
+  els.vertexAnglePopover.hidden = true;
   pop.hidden = false;
   els.qmTitle.textContent = state.calibRef.label;
-  els.qmUnitLabel.textContent = state.unit;
+  if (els.qmUnitSelect) els.qmUnitSelect.value = state.unit;
 
   const currentVal = state.calibrated
     ? ((state.calibRef.pxLen * state.mmPerPx) / unitToMmFactor(state.unit)).toFixed(1).replace(/\.0$/, '')
     : els.inputRealMeasure.value || '600';
   els.qmInput.value = currentVal;
 
-  const left = Math.max(12, Math.min(wrap.clientWidth - 240, sx - 110));
-  const top = Math.max(12, Math.min(wrap.clientHeight - 96, sy - 76));
+  const popW = pop.offsetWidth || 265;
+  const popH = pop.offsetHeight || 100;
+  const left = Math.max(8, Math.min(wrap.clientWidth - popW - 8, sx - popW * 0.5));
+  const top = Math.max(8, Math.min(wrap.clientHeight - popH - 8, sy - popH - 12));
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
   setTimeout(() => {
@@ -1958,6 +2017,48 @@ function downloadCurrentDxf() {
   showToast(`${t('toastDxfSaved')}: ${pkg.filename}`);
 }
 
+async function shareCurrentDxf() {
+  const pkg = buildCurrentDxfPackage();
+  if (pkg.model.shapesMm.length === 0) {
+    showToast(t('toastNoShapes'));
+    return;
+  }
+
+  // Try native Web Share API with .DXF file (works directly with WhatsApp, Mail, Telegram, Drive on iOS & Android!)
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+    const mimeCandidates = ['application/octet-stream', 'application/dxf', 'text/plain'];
+    let shareFile = null;
+    for (const mime of mimeCandidates) {
+      try {
+        const candidate = new File([pkg.dxf], pkg.filename, { type: mime });
+        if (!navigator.canShare || navigator.canShare({ files: [candidate] })) {
+          shareFile = candidate;
+          break;
+        }
+      } catch {
+        // Ignore unsupported File constructor / mime check
+      }
+    }
+
+    if (shareFile) {
+      try {
+        await navigator.share({
+          files: [shareFile],
+          title: pkg.filename
+        });
+        showToast(`${t('toastShared')}: ${pkg.filename}`);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // User dismissed share sheet
+      }
+    }
+  }
+
+  // Fallback on desktop browsers without file sharing: download .DXF directly
+  downloadCurrentDxf();
+  showToast(t('toastShareFallback'));
+}
+
 function openDxfInspectorModal() {
   const pkg = buildCurrentDxfPackage();
   els.textareaDxfPreview.value = pkg.dxf;
@@ -2413,9 +2514,16 @@ els.inputRealMeasure.addEventListener('keydown', (e) => {
 });
 els.selectUnit.addEventListener('change', () => {
   state.unit = els.selectUnit.value;
-  els.qmUnitLabel.textContent = state.unit;
+  if (els.qmUnitSelect) els.qmUnitSelect.value = state.unit;
   savePersistedSettings();
 });
+if (els.qmUnitSelect) {
+  els.qmUnitSelect.addEventListener('change', () => {
+    state.unit = els.qmUnitSelect.value;
+    els.selectUnit.value = state.unit;
+    savePersistedSettings();
+  });
+}
 document.getElementById('btnQmApply').addEventListener('click', () => {
   applyCalibrationFromValue(els.qmInput.value);
 });
@@ -2536,8 +2644,32 @@ document.getElementById('btnImgZoomFit').addEventListener('click', () => {
   renderLeftImageCanvasAndOverlay();
 });
 
-// Left viewport pointer interactions (drag ANYWHERE over shape interior or background to pan; quick click selects!)
-let imgPanState = null; // { startX, startY, origPan, moved, clickedShapeId, forcePan }
+// Left viewport pointer & MULTI-TOUCH PINCH-ZOOM interactions
+// - 2 fingers: smooth pinch-to-zoom + simultaneous 2-finger pan anchored right between fingers!
+// - 1 finger / mouse drag (>= threshold): pans smoothly even over shapes, edges, or pills!
+// - Quick tap / click (< threshold): edits vertex angle, dimension pill, edge length, or selects shape!
+let imgPanState = null;
+const imgPointers = new Map(); // pointerId -> { x, y }
+let imgPinchState = null;      // { startDist, startZoom, anchorImg }
+let imgWasPinching = false;
+
+function beginImgPinch() {
+  if (!state.workingCanvas || imgPointers.size < 2) return;
+  const pts = Array.from(imgPointers.values());
+  const rect = els.imageStageWrapper.getBoundingClientRect();
+  const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+  const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+  const startDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+  imgPinchState = {
+    startDist,
+    startZoom: state.imgZoom,
+    anchorImg: screenToImg(midX, midY)
+  };
+  imgWasPinching = true;
+  imgPanState = null;
+  els.quickMeasurePopover.hidden = true;
+  els.vertexAnglePopover.hidden = true;
+}
 
 els.imageOverlaySvg.addEventListener('dblclick', (e) => {
   if (!state.workingCanvas) return;
@@ -2566,28 +2698,39 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
 
+  imgPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try {
+    els.imageOverlaySvg.setPointerCapture(e.pointerId);
+  } catch {}
+
+  // Multi-touch 2-finger pinch-zoom + pan!
+  if (imgPointers.size >= 2) {
+    beginImgPinch();
+    return;
+  }
+  imgWasPinching = false;
+
   // Immediate pan with Right-click (2), Middle-click (1), Space+drag, or MOVER toggle
   if (e.button === 1 || e.button === 2 || state.imgPanMode || state.spacePanHeld) {
     imgPanState = {
       startX: e.clientX,
       startY: e.clientY,
+      sx,
+      sy,
+      pointerType: e.pointerType,
       origPan: [...state.imgPan],
       moved: true,
-      clickedShapeId: null,
+      tapAction: null,
       forcePan: true
     };
-    els.imageOverlaySvg.setPointerCapture(e.pointerId);
     return;
   }
-
-  els.vertexAnglePopover.hidden = true;
 
   // Perspective corner drag
   if (state.activeTool === 'perspective') {
     const handle = e.target.closest('[data-persp-idx]');
     if (handle) {
       state.draggingPerspIdx = parseInt(handle.getAttribute('data-persp-idx'), 10);
-      els.imageOverlaySvg.setPointerCapture(e.pointerId);
       return;
     }
   }
@@ -2627,89 +2770,93 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Control point vertex handle: NEVER drag/move it — select it immediately and open angle editor!
+  // Determine what element was tapped (executed on pointerup ONLY if user didn't drag-pan or 2-finger pinch!)
+  let tapAction = null;
   const vHandle = e.target.closest('[data-vertex-shape]');
+  const pill = !vHandle ? e.target.closest('[data-pill-shape]') : null;
+  const edgeEl = !vHandle && !pill ? e.target.closest('[data-edge-shape]') : null;
+  const shapeEl = !vHandle && !pill && !edgeEl ? e.target.closest('[data-img-shape-id]') : null;
+
   if (vHandle) {
-    const sid = vHandle.getAttribute('data-vertex-shape');
-    const vIdx = parseInt(vHandle.getAttribute('data-vertex-idx'), 10);
-    const shape = state.shapes.find((s) => s.id === sid);
-    if (shape && !shape.circlePx) {
-      state.selectedShapeId = sid;
-      state.selectedVertexIdx = vIdx;
-      els.quickMeasurePopover.hidden = true;
-      renderLeftImageCanvasAndOverlay();
-      showVertexAnglePopover(shape, vIdx);
-      return;
-    }
+    tapAction = {
+      kind: 'vertex',
+      sid: vHandle.getAttribute('data-vertex-shape'),
+      vIdx: parseInt(vHandle.getAttribute('data-vertex-idx'), 10)
+    };
+  } else if (state.activeTool === 'addPoint' && edgeEl) {
+    tapAction = {
+      kind: 'addPoint',
+      sid: edgeEl.getAttribute('data-edge-shape'),
+      eIdx: parseInt(edgeEl.getAttribute('data-edge-idx'), 10),
+      sx,
+      sy
+    };
+  } else if (pill) {
+    tapAction = {
+      kind: 'pill',
+      sid: pill.getAttribute('data-pill-shape'),
+      eIdx: parseInt(pill.getAttribute('data-pill-edge'), 10) || 0
+    };
+  } else if (edgeEl) {
+    tapAction = {
+      kind: 'edge',
+      sid: edgeEl.getAttribute('data-edge-shape'),
+      eIdx: parseInt(edgeEl.getAttribute('data-edge-idx'), 10) || 0
+    };
+  } else if (shapeEl) {
+    tapAction = {
+      kind: 'shape',
+      sid: shapeEl.getAttribute('data-img-shape-id')
+    };
   }
 
-  // Click on edge in addPoint mode -> insert control point right there
-  if (state.activeTool === 'addPoint') {
-    const edgeEl = e.target.closest('[data-edge-shape]');
-    if (edgeEl) {
-      const sid = edgeEl.getAttribute('data-edge-shape');
-      const eIdx = parseInt(edgeEl.getAttribute('data-edge-idx'), 10);
-      const shape = state.shapes.find((s) => s.id === sid);
-      if (shape) addControlPointOnEdge(shape, eIdx, screenToImg(sx, sy));
-      return;
-    }
-  }
-
-  // Click on measurement pill -> open quick measure popover
-  const pill = e.target.closest('[data-pill-shape]');
-  if (pill) {
-    const sid = pill.getAttribute('data-pill-shape');
-    if (sid === '__ruler__' && state.calibRef) {
-      showQuickMeasurePopoverAtImagePt([
-        (state.calibRef.p1[0] + state.calibRef.p2[0]) * 0.5,
-        (state.calibRef.p1[1] + state.calibRef.p2[1]) * 0.5
-      ]);
-      return;
-    }
-    const eIdx = parseInt(pill.getAttribute('data-pill-edge'), 10) || 0;
-    const shape = state.shapes.find((s) => s.id === sid);
-    if (shape) {
-      state.selectedShapeId = shape.id;
-      state.selectedVertexIdx = null;
-      selectEdgeCalibrationForShape(shape, eIdx, true);
-      updateAllViews();
-    }
-    return;
-  }
-
-  // Click on polygon edge -> calibrate / edit that segment
-  const edgeEl = e.target.closest('[data-edge-shape]');
-  if (edgeEl) {
-    const sid = edgeEl.getAttribute('data-edge-shape');
-    const eIdx = parseInt(edgeEl.getAttribute('data-edge-idx'), 10) || 0;
-    const shape = state.shapes.find((s) => s.id === sid);
-    if (shape) {
-      state.selectedShapeId = shape.id;
-      state.selectedVertexIdx = null;
-      selectEdgeCalibrationForShape(shape, eIdx, true);
-      updateAllViews();
-    }
-    return;
-  }
-
-  // Shape interior OR empty background: drag (>=5px) pans smoothly even when shape fills the whole zoomed screen; quick click selects!
-  const shapeEl = e.target.closest('[data-img-shape-id]');
   imgPanState = {
     startX: e.clientX,
     startY: e.clientY,
+    sx,
+    sy,
+    pointerType: e.pointerType,
     origPan: [...state.imgPan],
     moved: false,
-    clickedShapeId: shapeEl ? shapeEl.getAttribute('data-img-shape-id') : null,
+    tapAction,
     forcePan: false
   };
-  els.imageOverlaySvg.setPointerCapture(e.pointerId);
 });
 
 els.imageOverlaySvg.addEventListener('pointermove', (e) => {
   if (!state.workingCanvas) return;
+  if (imgPointers.has(e.pointerId)) {
+    imgPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
   const rect = els.imageStageWrapper.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
+
+  // Live 2-finger pinch-to-zoom + simultaneous 2-finger pan!
+  if (imgPointers.size >= 2 && imgPinchState) {
+    const pts = Array.from(imgPointers.values());
+    const curMidX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+    const curMidY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+    const curDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+
+    const newZoom = Math.max(0.35, Math.min(10, imgPinchState.startZoom * (curDist / imgPinchState.startDist)));
+    state.imgZoom = newZoom;
+
+    const cw = els.imageStageWrapper.clientWidth || 600;
+    const ch = els.imageStageWrapper.clientHeight || 500;
+    const iw = state.workingCanvas.width;
+    const ih = state.workingCanvas.height;
+    const fitScale = Math.max(0.05, Math.min((cw - 32) / iw, (ch - 32) / ih));
+    const newScale = fitScale * newZoom;
+
+    state.imgPan = [
+      curMidX - (cw - iw * newScale) * 0.5 - imgPinchState.anchorImg[0] * newScale,
+      curMidY - (ch - ih * newScale) * 0.5 - imgPinchState.anchorImg[1] * newScale
+    ];
+    renderLeftImageCanvasAndOverlay();
+    return;
+  }
 
   if (state.draggingPerspIdx >= 0 && state.perspCorners) {
     const pt = screenToImg(sx, sy);
@@ -2733,11 +2880,14 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (imgPanState) {
+  if (imgPanState && !imgWasPinching) {
     const dx = e.clientX - imgPanState.startX;
     const dy = e.clientY - imgPanState.startY;
-    if (!imgPanState.moved && Math.hypot(dx, dy) >= 5) {
+    const moveThresh = imgPanState.pointerType === 'touch' ? 8 : 5;
+    if (!imgPanState.moved && Math.hypot(dx, dy) >= moveThresh) {
       imgPanState.moved = true;
+      els.quickMeasurePopover.hidden = true;
+      els.vertexAnglePopover.hidden = true;
     }
     if (imgPanState.moved) {
       state.imgPan = [imgPanState.origPan[0] + dx, imgPanState.origPan[1] + dy];
@@ -2746,27 +2896,88 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
   }
 });
 
-els.imageOverlaySvg.addEventListener('pointerup', () => {
+function handleImgPointerEnd(e) {
+  imgPointers.delete(e.pointerId);
+  if (imgPointers.size < 2) {
+    imgPinchState = null;
+  }
+
+  if (imgWasPinching) {
+    if (imgPointers.size === 0) imgWasPinching = false;
+    imgPanState = null;
+    state.draggingPerspIdx = -1;
+    return;
+  }
+
   if (imgPanState) {
     const ps = imgPanState;
     imgPanState = null;
     if (!ps.moved && !ps.forcePan) {
-      if (ps.clickedShapeId) {
-        const shape = state.shapes.find((s) => s.id === ps.clickedShapeId);
+      const act = ps.tapAction;
+      if (!act) {
+        state.selectedVertexIdx = null;
+        els.quickMeasurePopover.hidden = true;
+        els.vertexAnglePopover.hidden = true;
+        renderLeftImageCanvasAndOverlay();
+      } else if (act.kind === 'vertex') {
+        const shape = state.shapes.find((s) => s.id === act.sid);
+        if (shape && !shape.circlePx) {
+          state.selectedShapeId = act.sid;
+          state.selectedVertexIdx = act.vIdx;
+          els.quickMeasurePopover.hidden = true;
+          renderLeftImageCanvasAndOverlay();
+          showVertexAnglePopover(shape, act.vIdx);
+        }
+      } else if (act.kind === 'addPoint') {
+        const shape = state.shapes.find((s) => s.id === act.sid);
+        if (shape) addControlPointOnEdge(shape, act.eIdx, screenToImg(act.sx, act.sy));
+      } else if (act.kind === 'pill') {
+        if (act.sid === '__ruler__' && state.calibRef) {
+          showQuickMeasurePopoverAtImagePt([
+            (state.calibRef.p1[0] + state.calibRef.p2[0]) * 0.5,
+            (state.calibRef.p1[1] + state.calibRef.p2[1]) * 0.5
+          ]);
+        } else {
+          const shape = state.shapes.find((s) => s.id === act.sid);
+          if (shape) {
+            state.selectedShapeId = shape.id;
+            state.selectedVertexIdx = null;
+            selectEdgeCalibrationForShape(shape, act.eIdx, true);
+            updateAllViews();
+          }
+        }
+      } else if (act.kind === 'edge') {
+        const shape = state.shapes.find((s) => s.id === act.sid);
         if (shape) {
           state.selectedShapeId = shape.id;
           state.selectedVertexIdx = null;
+          selectEdgeCalibrationForShape(shape, act.eIdx, true);
+          updateAllViews();
+        }
+      } else if (act.kind === 'shape') {
+        const shape = state.shapes.find((s) => s.id === act.sid);
+        if (shape) {
+          state.selectedShapeId = shape.id;
+          state.selectedVertexIdx = null;
+          els.vertexAnglePopover.hidden = true;
           if (shape.circlePx) selectEdgeCalibrationForShape(shape, 0, true);
           updateAllViews();
         }
-      } else {
-        state.selectedVertexIdx = null;
-        renderLeftImageCanvasAndOverlay();
       }
     }
   }
   state.draggingPerspIdx = -1;
+}
+
+// Prevent iOS Safari native page-pinch hijack inside interactive CAD stages
+[els.imageStageWrapper, els.dxfStageWrapper].forEach((wrap) => {
+  if (!wrap) return;
+  wrap.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  wrap.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 });
+
+els.imageOverlaySvg.addEventListener('pointerup', handleImgPointerEnd);
+els.imageOverlaySvg.addEventListener('pointercancel', handleImgPointerEnd);
 
 els.imageStageWrapper.addEventListener(
   'wheel',
@@ -2832,28 +3043,75 @@ document.getElementById('btnDxfZoomFit').addEventListener('click', () => {
   renderRightDxfViewport();
 });
 
-// Right DXF viewport: drag ANYWHERE (even over a shape filling the screen) pans smoothly; quick click (<5px) selects!
-let dxfPanState = null; // { startX, startY, origPan, moved, clickedShapeId, forcePan }
+// Right DXF viewport: 2-finger pinch-zoom + 1-finger drag pan + tap to select!
+let dxfPanState = null;
+const dxfPointers = new Map();
+let dxfPinchState = null;
+let dxfWasPinching = false;
 
 els.dxfViewerSvg.addEventListener('pointerdown', (e) => {
+  dxfPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try {
+    els.dxfViewerSvg.setPointerCapture(e.pointerId);
+  } catch {}
+
+  if (dxfPointers.size >= 2) {
+    const pts = Array.from(dxfPointers.values());
+    dxfPinchState = {
+      startDist: Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+      startZoom: state.dxfZoom,
+      prevMidX: (pts[0].x + pts[1].x) * 0.5,
+      prevMidY: (pts[0].y + pts[1].y) * 0.5
+    };
+    dxfWasPinching = true;
+    dxfPanState = null;
+    return;
+  }
+  dxfWasPinching = false;
+
   const isForcePan = e.button === 1 || e.button === 2 || state.dxfPanMode || state.spacePanHeld;
   const hit = !isForcePan ? e.target.closest('[data-shape-id]') : null;
   dxfPanState = {
     startX: e.clientX,
     startY: e.clientY,
+    pointerType: e.pointerType,
     origPan: [...state.dxfPan],
     moved: isForcePan,
     clickedShapeId: hit ? hit.getAttribute('data-shape-id') : null,
     forcePan: isForcePan
   };
-  els.dxfViewerSvg.setPointerCapture(e.pointerId);
 });
 
 els.dxfViewerSvg.addEventListener('pointermove', (e) => {
-  if (!dxfPanState) return;
+  if (dxfPointers.has(e.pointerId)) {
+    dxfPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  if (dxfPointers.size >= 2 && dxfPinchState) {
+    const pts = Array.from(dxfPointers.values());
+    const curMidX = (pts[0].x + pts[1].x) * 0.5;
+    const curMidY = (pts[0].y + pts[1].y) * 0.5;
+    const curDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    state.dxfZoom = Math.max(0.3, Math.min(10, dxfPinchState.startZoom * (curDist / dxfPinchState.startDist)));
+
+    const vb = els.dxfViewerSvg.viewBox.baseVal;
+    const rect = els.dxfViewerSvg.getBoundingClientRect();
+    if (rect.width && rect.height) {
+      const dxWorld = ((curMidX - dxfPinchState.prevMidX) / rect.width) * vb.width;
+      const dyWorld = ((curMidY - dxfPinchState.prevMidY) / rect.height) * vb.height;
+      state.dxfPan = [state.dxfPan[0] - dxWorld, state.dxfPan[1] - dyWorld];
+    }
+    dxfPinchState.prevMidX = curMidX;
+    dxfPinchState.prevMidY = curMidY;
+    renderRightDxfViewport();
+    return;
+  }
+
+  if (!dxfPanState || dxfWasPinching) return;
   const dxPx = e.clientX - dxfPanState.startX;
   const dyPx = e.clientY - dxfPanState.startY;
-  if (!dxfPanState.moved && Math.hypot(dxPx, dyPx) >= 5) {
+  const thresh = dxfPanState.pointerType === 'touch' ? 8 : 5;
+  if (!dxfPanState.moved && Math.hypot(dxPx, dyPx) >= thresh) {
     dxfPanState.moved = true;
   }
   if (!dxfPanState.moved) return;
@@ -2866,7 +3124,14 @@ els.dxfViewerSvg.addEventListener('pointermove', (e) => {
   renderRightDxfViewport();
 });
 
-els.dxfViewerSvg.addEventListener('pointerup', () => {
+function handleDxfPointerEnd(e) {
+  dxfPointers.delete(e.pointerId);
+  if (dxfPointers.size < 2) dxfPinchState = null;
+  if (dxfWasPinching) {
+    if (dxfPointers.size === 0) dxfWasPinching = false;
+    dxfPanState = null;
+    return;
+  }
   if (!dxfPanState) return;
   const ps = dxfPanState;
   dxfPanState = null;
@@ -2875,7 +3140,10 @@ els.dxfViewerSvg.addEventListener('pointerup', () => {
     state.selectedVertexIdx = null;
     updateAllViews();
   }
-});
+}
+
+els.dxfViewerSvg.addEventListener('pointerup', handleDxfPointerEnd);
+els.dxfViewerSvg.addEventListener('pointercancel', handleDxfPointerEnd);
 
 els.dxfStageWrapper.addEventListener(
   'wheel',
@@ -2899,11 +3167,56 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
   });
 });
 
-// Download DXF buttons
+// Download & Share DXF buttons (Desktop + Mobile Hero Bottom Bar)
 document.getElementById('btnTopDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnSidebarDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnModalDownloadDxf').addEventListener('click', downloadCurrentDxf);
 document.getElementById('btnPlanDownloadDxf').addEventListener('click', downloadCurrentDxf);
+document.getElementById('btnTopShareDxf').addEventListener('click', shareCurrentDxf);
+document.getElementById('btnSidebarShareDxf').addEventListener('click', shareCurrentDxf);
+
+// Mobile Hero Bottom Bar, Hidden Settings Bottom Sheet & View Switcher
+function setMobileSheetOpen(open) {
+  state.mobileSheetOpen = Boolean(open);
+  if (els.appSidebar) els.appSidebar.classList.toggle('mob-open', state.mobileSheetOpen);
+  if (els.mobileSheetBackdrop) els.mobileSheetBackdrop.hidden = !state.mobileSheetOpen;
+  if (els.btnMobSettings) els.btnMobSettings.classList.toggle('active', state.mobileSheetOpen);
+}
+
+function setMobileView(view) {
+  state.mobileView = view;
+  if (els.viewportsSection) els.viewportsSection.setAttribute('data-mob-view', view);
+  document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-mob-tab') === view);
+  });
+  requestAnimationFrame(() => updateAllViews());
+}
+
+document.querySelectorAll('[data-mob-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => setMobileView(btn.getAttribute('data-mob-tab')));
+});
+
+document.getElementById('btnMobUpload').addEventListener('click', () => {
+  setMobileSheetOpen(false);
+  els.fileInputImage.click();
+});
+document.getElementById('btnMobDownload').addEventListener('click', downloadCurrentDxf);
+document.getElementById('btnMobShare').addEventListener('click', shareCurrentDxf);
+document.getElementById('btnMobSettings').addEventListener('click', () => {
+  setMobileSheetOpen(!state.mobileSheetOpen);
+});
+document.getElementById('btnCloseMobSheet').addEventListener('click', () => {
+  setMobileSheetOpen(false);
+});
+if (els.mobileSheetBackdrop) {
+  els.mobileSheetBackdrop.addEventListener('click', () => setMobileSheetOpen(false));
+}
+if (els.fileInputCamera) {
+  els.fileInputCamera.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files[0]) handleImageFile(e.target.files[0]);
+    e.target.value = '';
+  });
+}
 
 // Plan Modal
 document.getElementById('btnOpenPlanModal').addEventListener('click', openPlanPdfModal);
