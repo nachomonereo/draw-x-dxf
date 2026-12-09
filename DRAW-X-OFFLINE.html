@@ -631,6 +631,10 @@ body {
   border-color: #FFFFFF;
 }
 
+.quick-toggle-btn.full-span {
+  grid-column: 1 / -1;
+}
+
 .cp-tools-block {
   padding-top: 10px;
   border-top: 1px dashed var(--color-border);
@@ -2139,7 +2143,7 @@ input[type="range"] {
           <h2 data-i18n="sec03QuickTitle">03 / Ajustes Rápidos</h2>
         </div>
 
-        <!-- AUTO 90 & AUTO CIRCLE TOGGLE PILLS -->
+        <!-- AUTO 90, AUTO CIRCLE & ARCS/LINES TOGGLE PILLS -->
         <div class="quick-toggle-row">
           <button type="button" class="quick-toggle-btn active" id="btnQuickAuto90" aria-pressed="true">
             <span class="qt-dot"></span>
@@ -2148,6 +2152,10 @@ input[type="range"] {
           <button type="button" class="quick-toggle-btn active" id="btnQuickAutoCircle" aria-pressed="true">
             <span class="qt-dot"></span>
             <span data-i18n="quickAutoCircle">AUTO CÍRCULO</span>
+          </button>
+          <button type="button" class="quick-toggle-btn full-span" id="btnQuickArcsLines" aria-pressed="false">
+            <span class="qt-dot"></span>
+            <span data-i18n="quickArcsLines">ARCOS Y LÍNEAS (CURVAS CAD)</span>
           </button>
         </div>
 
@@ -2753,6 +2761,15 @@ function computeAdaptiveMask(gray, width, height, { mode, sensitivity, invert })
   const rad = Math.max(14, Math.min(48, Math.round(Math.min(width, height) * 0.045)));
   const cVal = Math.max(2, sensitivity);
 
+  // Also detect very dark solid ink (e.g. solid black logos/silhouettes on light paper) so filled shapes never hollow out
+  const otsuT = computeOtsuThreshold(gray);
+  let brightCount = 0;
+  for (let i = 0; i < gray.length; i += 8) {
+    if (gray[i] > 170) brightCount++;
+  }
+  const hasLightPaper = brightCount > (gray.length / 8) * 0.35;
+  const solidInkFloor = !invert && hasLightPaper ? Math.min(62, Math.round(otsuT * 0.48)) : -1;
+
   for (let y = 0; y < height; y++) {
     const y0 = Math.max(0, y - rad);
     const y1 = Math.min(height - 1, y + rad);
@@ -2768,7 +2785,9 @@ function computeAdaptiveMask(gray, width, height, { mode, sensitivity, invert })
       const sum = integral[iBot + x1 + 1] - integral[iTop + x1 + 1] - integral[iBot + x0] + integral[iTop + x0];
       const localMean = sum / count;
       const g = gray[rowOff + x];
-      const isInk = invert ? g > localMean + cVal : g < localMean - cVal;
+      const isInk = invert
+        ? g > localMean + cVal
+        : g < localMean - cVal || (solidInkFloor > 0 && g < solidInkFloor);
       mask[rowOff + x] = isInk ? 1 : 0;
     }
   }
@@ -3614,8 +3633,245 @@ function simplifyByMinAngle(pts, minAngleDeg) {
   return kept;
 }
 
+// ============================================================================
+// 4B. TRUE CIRCULAR ARCS + LINES FITTER (G0-exact endpoints + DXF Bulge)
+// ============================================================================
+function tryFitLineOrArc(span, i0, i1, tol) {
+  const A = span[i0];
+  const B = span[i1];
+  const dx = B[0] - A[0];
+  const dy = B[1] - A[1];
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-4) return null;
+
+  // 1) Check straight line fit with stricter tolerance so gentle organic curves prefer true ARCs over flat lines!
+  const lineTol = tol * 0.42;
+  let maxLineErr = 0;
+  for (let k = i0 + 1; k < i1; k++) {
+    const d = pointToSegmentDist(span[k], A, B);
+    if (d > maxLineErr) maxLineErr = d;
+  }
+  if (maxLineErr <= lineTol) {
+    return { type: 'line', p1: A, p2: B, bulgeScreen: 0 };
+  }
+
+  if (i1 - i0 < 2) return null;
+
+  // 2) Exact endpoint-passing least-squares circular arc fit along perpendicular bisector of AB
+  const mx = (A[0] + B[0]) * 0.5;
+  const my = (A[1] + B[1]) * 0.5;
+  const ux = dx / L;
+  const uy = dy / L;
+  const nx = -uy;
+  const ny = ux;
+  const halfLSq = (L * L) * 0.25;
+
+  let num = 0;
+  let den = 0;
+  for (let k = i0 + 1; k < i1; k++) {
+    const qx = span[k][0] - mx;
+    const qy = span[k][1] - my;
+    const u = qx * nx + qy * ny;
+    const v = qx * ux + qy * uy;
+    num += u * (u * u + v * v - halfLSq);
+    den += 2 * u * u;
+  }
+  if (den < 1e-6) return null;
+
+  const h = num / den;
+  const cx = mx + h * nx;
+  const cy = my + h * ny;
+  const r = Math.hypot(A[0] - cx, A[1] - cy);
+
+  // Reject absurdly huge flat radii (treat as line or split)
+  if (!Number.isFinite(r) || r < 2 || r > Math.max(4000, L * 40)) return null;
+
+  // Verify every interior point lies within radial tolerance `tol`
+  let maxArcErr = 0;
+  for (let k = i0 + 1; k < i1; k++) {
+    const err = Math.abs(Math.hypot(span[k][0] - cx, span[k][1] - cy) - r);
+    if (err > maxArcErr) maxArcErr = err;
+    if (err > tol) return null;
+  }
+
+  // Determine true signed sweep angle in screen coords (+Y down) using the middle point of the span
+  const a1 = Math.atan2(A[1] - cy, A[0] - cx);
+  const a2 = Math.atan2(B[1] - cy, B[0] - cx);
+  const midPt = span[(i0 + i1) >> 1];
+  const aMid = Math.atan2(midPt[1] - cy, midPt[0] - cx);
+
+  const normPos = (ang) => {
+    let x = ang % (Math.PI * 2);
+    if (x < 0) x += Math.PI * 2;
+    return x;
+  };
+  const cwSweep = normPos(a2 - a1);        // positive angle in screen coords (+Y down -> visually clockwise)
+  const cwMid = normPos(aMid - a1);
+  const ccwSweep = cwSweep - Math.PI * 2;  // negative angle in screen coords (visually counter-clockwise)
+  const sweepScreen = cwMid <= cwSweep ? cwSweep : ccwSweep;
+
+  // Guard against degenerate >250° wraps on noisy spans and check angular monotonicity
+  if (Math.abs(sweepScreen) > (250 * Math.PI) / 180) return null;
+
+  // Verify points progress monotonically along the chosen arc direction (prevents folding back on S-curves!)
+  const dir = sweepScreen >= 0 ? 1 : -1;
+  let prevProg = 0;
+  for (let k = i0 + 1; k <= i1; k++) {
+    const ak = Math.atan2(span[k][1] - cy, span[k][0] - cx);
+    const prog = dir > 0 ? normPos(ak - a1) : normPos(a1 - ak);
+    if (prog < prevProg - 0.18 || prog > Math.abs(sweepScreen) + 0.18) return null;
+    prevProg = prog;
+  }
+
+  const bulgeScreen = Math.tan(sweepScreen * 0.25);
+  return {
+    type: 'arc',
+    p1: A,
+    p2: B,
+    cx,
+    cy,
+    r,
+    sweepScreen,
+    bulgeScreen,
+    largeArc: Math.abs(sweepScreen) > Math.PI ? 1 : 0,
+    sweepFlag: sweepScreen >= 0 ? 1 : 0
+  };
+}
+
+function fitArcsAndLinesToContour(rawPts, minCurveAngleDeg = 10) {
+  if (!rawPts || rawPts.length < 3) return [];
+  const perim = polygonPerimeter(rawPts);
+  // Pre-smooth staircase cleanly while preserving sharp corners
+  const baseEps = Math.max(0.75, Math.min(1.6, perim * 0.0014));
+  const cleaned = rdpClosed(rawPts, baseEps);
+  const lookDist = Math.max(10, Math.min(24, perim * 0.028));
+  const n = cleaned.length;
+
+  // Detect sharp corners AND curvature inflection points (convex <-> concave transitions!)
+  const turnAt = new Float32Array(n);
+  const signedCurv = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    turnAt[i] = computeMacroTurnDeg(cleaned, i, lookDist);
+    const prev = cleaned[(i - 1 + n) % n];
+    const cur = cleaned[i];
+    const next = cleaned[(i + 1) % n];
+    signedCurv[i] = (cur[0] - prev[0]) * (next[1] - cur[1]) - (cur[1] - prev[1]) * (next[0] - cur[0]);
+  }
+
+  const splitIndices = [];
+  for (let i = 0; i < n; i++) {
+    const prevIdx = (i - 1 + n) % n;
+    const nextIdx = (i + 1) % n;
+    const prevNear = Math.hypot(cleaned[i][0] - cleaned[prevIdx][0], cleaned[i][1] - cleaned[prevIdx][1]) < lookDist;
+    const nextNear = Math.hypot(cleaned[i][0] - cleaned[nextIdx][0], cleaned[i][1] - cleaned[nextIdx][1]) < lookDist;
+    const isSharp =
+      turnAt[i] >= 44 &&
+      !(prevNear && turnAt[i] < turnAt[prevIdx]) &&
+      !(nextNear && turnAt[i] < turnAt[nextIdx]) &&
+      !(prevNear && nextNear && turnAt[prevIdx] > turnAt[i] * 0.85 && turnAt[nextIdx] > turnAt[i] * 0.85 && turnAt[i] < 55);
+    if (isSharp) splitIndices.push(i);
+  }
+
+  // Tolerance scales gently with user's minCurveAngleDeg (smaller angle = tighter arc fit!)
+  const tol = Math.max(1.2, Math.min(5.5, (perim * 0.0018) * (minCurveAngleDeg / 10)));
+
+  const fitOpenSpan = (span) => {
+    const segs = [];
+    let i = 0;
+    const m = span.length;
+    while (i < m - 1) {
+      // Binary/greedy search for the longest valid line or circular arc starting at i
+      let bestEnd = i + 1;
+      let bestSeg = { type: 'line', p1: span[i], p2: span[i + 1], bulgeScreen: 0 };
+      let lo = i + 1;
+      let hi = m - 1;
+
+      // Scan forward with exponential doubling + binary refinement for fast & accurate maximal arc fitting
+      let step = 1;
+      let probe = Math.min(m - 1, i + 2);
+      while (probe <= m - 1) {
+        const cand = tryFitLineOrArc(span, i, probe, tol);
+        if (cand) {
+          bestEnd = probe;
+          bestSeg = cand;
+          if (probe === m - 1) break;
+          lo = probe;
+          step = Math.min(step * 2, 16);
+          probe = Math.min(m - 1, probe + step);
+        } else {
+          hi = probe - 1;
+          // Refine between lo and hi
+          let l = lo + 1;
+          let r = hi;
+          while (l <= r) {
+            const mid = (l + r) >> 1;
+            const cMid = tryFitLineOrArc(span, i, mid, tol);
+            if (cMid) {
+              bestEnd = mid;
+              bestSeg = cMid;
+              l = mid + 1;
+            } else {
+              r = mid - 1;
+            }
+          }
+          break;
+        }
+      }
+
+      segs.push(bestSeg);
+      i = bestEnd;
+    }
+    return segs;
+  };
+
+  // Smooth curve spans gently (2 Chaikin passes) before arc fitting so pixel noise becomes clean circular arcs!
+  const allSegs = [];
+  if (splitIndices.length === 0) {
+    const smooth = chaikinSmoothClosed(cleaned, 2);
+    // Close the loop explicitly for open-span fitter
+    const closedLoop = smooth.concat([smooth[0]]);
+    allSegs.push(...fitOpenSpan(closedLoop));
+  } else {
+    const k = splitIndices.length;
+    for (let s = 0; s < k; s++) {
+      const startIdx = splitIndices[s];
+      const endIdx = splitIndices[(s + 1) % k];
+      const span = [];
+      let idx = startIdx;
+      for (let guard = 0; guard <= n; guard++) {
+        span.push(cleaned[idx]);
+        if (idx === endIdx && guard > 0) break;
+        idx = (idx + 1) % n;
+      }
+      const startPt = span[0];
+      const endPt = span[span.length - 1];
+      const chordLen = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
+      let maxDev = 0;
+      for (let j = 1; j < span.length - 1; j++) {
+        const d = pointToSegmentDist(span[j], startPt, endPt);
+        if (d > maxDev) maxDev = d;
+      }
+      if (span.length >= 4 && maxDev > Math.max(2.0, chordLen * 0.015)) {
+        const smooth = chaikinSmoothOpen(span, 2);
+        allSegs.push(...fitOpenSpan(smooth));
+      } else {
+        allSegs.push({ type: 'line', p1: startPt, p2: endPt, bulgeScreen: 0 });
+      }
+    }
+  }
+
+  return allSegs;
+}
+
 function classifyAndRectifyContour(rawPts, options) {
-  const { minCurveAngleDeg = 10, rectify90 = true, autoCircle = true, autoLevel = true, expandHalfStrokePx } = options;
+  const {
+    minCurveAngleDeg = 10,
+    rectify90 = true,
+    autoCircle = true,
+    arcsAndLines = false,
+    autoLevel = true,
+    expandHalfStrokePx
+  } = options;
   const area = polygonArea(rawPts);
   const hull = convexHull(rawPts);
   const hullPerim = polygonPerimeter(hull);
@@ -3770,13 +4026,32 @@ function classifyAndRectifyContour(rawPts, options) {
     };
   }
 
-  // 6. Named Polygons (Pentagon, Hexagon, Octagon, General N-gon)
+  // 6. Named Polygons (or Arcs & Lines smooth CAD representation when arcsAndLines is ON!)
+  let segmentsPx = null;
+  if (arcsAndLines) {
+    const fitted = fitArcsAndLinesToContour(rawPts, minCurveAngleDeg);
+    if (fitted.length >= 2) {
+      segmentsPx = fitted;
+      // Use the exact arc/line transition vertices as the shape's clean control points!
+      simp = fitted.map((seg) => seg.p1);
+    }
+  }
+
   const nVerts = simp.length;
   const polyKind =
-    nVerts === 5 ? 'pentagon' : nVerts === 6 ? 'hexagon' : nVerts === 8 ? 'octagon' : 'polygon';
+    segmentsPx && segmentsPx.some((sg) => sg.type === 'arc')
+      ? 'arcline'
+      : nVerts === 5
+      ? 'pentagon'
+      : nVerts === 6
+      ? 'hexagon'
+      : nVerts === 8
+      ? 'octagon'
+      : 'polygon';
 
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const [x, y] of simp) {
+  const bboxSrc = segmentsPx ? rawPts : simp;
+  for (const [x, y] of bboxSrc) {
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (y < minY) minY = y;
@@ -3787,6 +4062,7 @@ function classifyAndRectifyContour(rawPts, options) {
     kind: polyKind,
     confidence: Math.min(95, Math.max(82, Math.round(92 - Math.abs(nVerts - 6)))),
     pointsPx: simp,
+    segmentsPx,
     circlePx: null,
     obbW: maxX - minX,
     obbH: maxY - minY,
@@ -3802,10 +4078,11 @@ function detectShapesFromCanvas(canvas, options = {}) {
     mode = 'sketch',
     sensitivity = 14,
     closing = 2,
-    minCurveAngleDeg = 14,
+    minCurveAngleDeg = 10,
     minAreaPct = 0.35,
     rectify90 = true,
     autoCircle = true,
+    arcsAndLines = false,
     autoLevel = true,
     invert = false
   } = options;
@@ -3936,10 +4213,29 @@ function detectShapesFromCanvas(canvas, options = {}) {
       minCurveAngleDeg,
       rectify90,
       autoCircle,
+      arcsAndLines,
       autoLevel,
       expandHalfStrokePx: cand.expandHalfStrokePx
     });
     const scaledPts = res.pointsPx.map(([x, y]) => [x * invScale, y * invScale]);
+    const scaledSegs = res.segmentsPx
+      ? res.segmentsPx.map((sg) =>
+          sg.type === 'arc'
+            ? {
+                ...sg,
+                p1: [sg.p1[0] * invScale, sg.p1[1] * invScale],
+                p2: [sg.p2[0] * invScale, sg.p2[1] * invScale],
+                cx: sg.cx * invScale,
+                cy: sg.cy * invScale,
+                r: sg.r * invScale
+              }
+            : {
+                ...sg,
+                p1: [sg.p1[0] * invScale, sg.p1[1] * invScale],
+                p2: [sg.p2[0] * invScale, sg.p2[1] * invScale]
+              }
+        )
+      : null;
     const scaledCircle = res.circlePx
       ? {
           cx: res.circlePx.cx * invScale,
@@ -3953,6 +4249,7 @@ function detectShapesFromCanvas(canvas, options = {}) {
       kind: res.kind,
       confidence: res.confidence,
       pointsPx: scaledPts,
+      segmentsPx: scaledSegs,
       circlePx: scaledCircle,
       obbWPx: res.obbW * invScale,
       obbHPx: res.obbH * invScale,
@@ -4286,12 +4583,74 @@ function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') {
         }
       : null;
 
+    const segmentsMm = s.segmentsPx
+      ? s.segmentsPx.map((sg) => {
+          const p1 = toMm(sg.p1[0], sg.p1[1]);
+          const p2 = toMm(sg.p2[0], sg.p2[1]);
+          if (sg.type === 'arc') {
+            const [cx, cy] = toMm(sg.cx, sg.cy);
+            const r = sg.r * scale;
+            const bulgeCad = -(sg.bulgeScreen || 0);
+            const normDeg = (rad) => {
+              let d = (rad * 180) / Math.PI;
+              while (d < 0) d += 360;
+              while (d >= 360) d -= 360;
+              return d;
+            };
+            const a1 = normDeg(Math.atan2(p1[1] - cy, p1[0] - cx));
+            const a2 = normDeg(Math.atan2(p2[1] - cy, p2[0] - cx));
+            const startAngleDeg = bulgeCad >= 0 ? a1 : a2;
+            const endAngleDeg = bulgeCad >= 0 ? a2 : a1;
+            return {
+              type: 'arc',
+              p1,
+              p2,
+              cx,
+              cy,
+              r,
+              bulgeCad,
+              largeArc: sg.largeArc,
+              sweepFlag: sg.sweepFlag,
+              startAngleDeg,
+              endAngleDeg,
+              arcLenMm: Math.abs(sg.sweepScreen || 0) * r
+            };
+          }
+          return {
+            type: 'line',
+            p1,
+            p2,
+            bulgeCad: 0,
+            arcLenMm: Math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+          };
+        })
+      : null;
+
     let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
     if (circleMm) {
       bMinX = circleMm.cx - circleMm.r;
       bMaxX = circleMm.cx + circleMm.r;
       bMinY = circleMm.cy - circleMm.r;
       bMaxY = circleMm.cy + circleMm.r;
+    } else if (segmentsMm) {
+      for (const sg of segmentsMm) {
+        bMinX = Math.min(bMinX, sg.p1[0], sg.p2[0]);
+        bMaxX = Math.max(bMaxX, sg.p1[0], sg.p2[0]);
+        bMinY = Math.min(bMinY, sg.p1[1], sg.p2[1]);
+        bMaxY = Math.max(bMaxY, sg.p1[1], sg.p2[1]);
+        if (sg.type === 'arc') {
+          const step = ((sg.endAngleDeg - sg.startAngleDeg + 360) % 360) / 6;
+          for (let k = 1; k < 6; k++) {
+            const rad = ((sg.startAngleDeg + step * k) * Math.PI) / 180;
+            const ax = sg.cx + Math.cos(rad) * sg.r;
+            const ay = sg.cy + Math.sin(rad) * sg.r;
+            if (ax < bMinX) bMinX = ax;
+            if (ax > bMaxX) bMaxX = ax;
+            if (ay < bMinY) bMinY = ay;
+            if (ay > bMaxY) bMaxY = ay;
+          }
+        }
+      }
     } else {
       for (const [x, y] of ptsMm) {
         if (x < bMinX) bMinX = x;
@@ -4301,13 +4660,16 @@ function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') {
       }
     }
 
-    const widthMm = s.obbWPx * scale;
-    const heightMm = s.obbHPx * scale;
+    const widthMm = segmentsMm ? bMaxX - bMinX : s.obbWPx * scale;
+    const heightMm = segmentsMm ? bMaxY - bMinY : s.obbHPx * scale;
     const areaMm2 = circleMm ? Math.PI * circleMm.r * circleMm.r : polygonArea(ptsMm);
-    const perimeterMm = circleMm ? 2 * Math.PI * circleMm.r : polygonPerimeter(ptsMm);
+    const perimeterMm = circleMm
+      ? 2 * Math.PI * circleMm.r
+      : segmentsMm
+      ? segmentsMm.reduce((acc, sg) => acc + sg.arcLenMm, 0)
+      : polygonPerimeter(ptsMm);
     const centroidMm = circleMm ? [circleMm.cx, circleMm.cy] : polygonCentroid(ptsMm);
 
-    // Individual edge lengths in mm
     const edgesMm = [];
     if (!circleMm) {
       for (let i = 0; i < ptsMm.length; i++) {
@@ -4318,7 +4680,7 @@ function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') {
           a,
           b,
           mid: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5],
-          lengthMm: Math.hypot(b[0] - a[0], b[1] - a[1])
+          lengthMm: segmentsMm && segmentsMm[i] ? segmentsMm[i].arcLenMm : Math.hypot(b[0] - a[0], b[1] - a[1])
         });
       }
     }
@@ -4326,6 +4688,7 @@ function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') {
     return {
       ...s,
       pointsMm: ptsMm,
+      segmentsMm,
       circleMm,
       widthMm,
       heightMm,
@@ -4432,6 +4795,28 @@ function generateDxfString(cadModel, options = {}) {
       dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${(cx - arm).toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n11\n${(cx + arm).toFixed(3)}\n21\n${cy.toFixed(3)}\n31\n0.0\n`;
       dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${cx.toFixed(3)}\n20\n${(cy - arm).toFixed(3)}\n30\n0.0\n11\n${cx.toFixed(3)}\n21\n${(cy + arm).toFixed(3)}\n31\n0.0\n`;
       entityCount += 4;
+    } else if (s.segmentsMm && s.segmentsMm.length > 0) {
+      if (entityType === 'LINE') {
+        for (const sg of s.segmentsMm) {
+          if (sg.type === 'arc') {
+            dxf += `0\nARC\n8\n${s.layer}\n10\n${sg.cx.toFixed(3)}\n20\n${sg.cy.toFixed(3)}\n30\n0.0\n40\n${sg.r.toFixed(3)}\n50\n${sg.startAngleDeg.toFixed(3)}\n51\n${sg.endAngleDeg.toFixed(3)}\n`;
+          } else {
+            dxf += `0\nLINE\n8\n${s.layer}\n10\n${sg.p1[0].toFixed(3)}\n20\n${sg.p1[1].toFixed(3)}\n30\n0.0\n11\n${sg.p2[0].toFixed(3)}\n21\n${sg.p2[1].toFixed(3)}\n31\n0.0\n`;
+          }
+          entityCount++;
+        }
+      } else {
+        // Single closed POLYLINE with true DXF Bulge (group code 42) for G2/G3 circular arcs!
+        dxf += `0\nPOLYLINE\n8\n${s.layer}\n66\n1\n70\n1\n10\n0.0\n20\n0.0\n30\n0.0\n`;
+        for (const sg of s.segmentsMm) {
+          dxf += `0\nVERTEX\n8\n${s.layer}\n10\n${sg.p1[0].toFixed(3)}\n20\n${sg.p1[1].toFixed(3)}\n30\n0.0\n`;
+          if (sg.type === 'arc' && Math.abs(sg.bulgeCad) > 1e-5) {
+            dxf += `42\n${sg.bulgeCad.toFixed(6)}\n`;
+          }
+        }
+        dxf += `0\nSEQEND\n8\n${s.layer}\n`;
+        entityCount++;
+      }
     } else {
       appendClosedPoly(s.pointsMm, s.layer);
       entityCount += entityType === 'LINE' ? s.pointsMm.length : 1;
@@ -4844,6 +5229,26 @@ function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
         <line x1="${cx.toFixed(2)}" y1="${(cy - cr).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + cr).toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 1.35).toFixed(3)}" />
         <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(strokeUnit * 2.4).toFixed(2)}" fill="${cStroke}" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" />
       </g>`;
+    } else if (s.segmentsMm && s.segmentsMm.length > 0) {
+      let d = `M ${s.segmentsMm[0].p1[0].toFixed(2)} ${(-s.segmentsMm[0].p1[1]).toFixed(2)}`;
+      for (const sg of s.segmentsMm) {
+        const x2 = sg.p2[0].toFixed(2);
+        const y2 = (-sg.p2[1]).toFixed(2);
+        if (sg.type === 'arc') {
+          d += ` A ${sg.r.toFixed(2)} ${sg.r.toFixed(2)} 0 ${sg.largeArc} ${sg.sweepFlag} ${x2} ${y2}`;
+        } else {
+          d += ` L ${x2} ${y2}`;
+        }
+      }
+      d += ' Z';
+      html += `<path class="svg-shape-hit" data-shape-id="${s.id}" d="${d}"
+        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${sw.toFixed(3)}" stroke-linejoin="round" />`;
+      if (isSel) {
+        for (const sg of s.segmentsMm) {
+          html += `<circle cx="${sg.p1[0].toFixed(2)}" cy="${(-sg.p1[1]).toFixed(2)}" r="${(strokeUnit * 1.9).toFixed(2)}"
+            fill="#8A4414" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.6).toFixed(3)}" pointer-events="none" />`;
+        }
+      }
     } else {
       const ptsAttr = s.pointsMm.map(([x, y]) => `${x.toFixed(2)},${(-y).toFixed(2)}`).join(' ');
       html += `<polygon class="svg-shape-hit" data-shape-id="${s.id}" points="${ptsAttr}"
@@ -5036,6 +5441,7 @@ const I18N = {
     sec03QuickTitle: '03 / Ajustes Rápidos',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CÍRCULO',
+    quickArcsLines: 'ARCOS Y LÍNEAS (CURVAS CAD)',
     lblMinAngle: 'Ángulo mín. curva',
     lblClosing: 'Cerrar líneas (tol.)',
     cpToolsLabel: 'PUNTOS (SELECCIONA + SUPR PARA BORRAR)',
@@ -5143,6 +5549,7 @@ const I18N = {
     sec03QuickTitle: '03 / Quick Settings',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRCLE',
+    quickArcsLines: 'ARCS & LINES (CAD CURVES)',
     lblMinAngle: 'Min curve angle',
     lblClosing: 'Close lines (tol.)',
     cpToolsLabel: 'POINTS (SELECT + DEL TO DELETE)',
@@ -5248,6 +5655,7 @@ const I18N = {
     sec03QuickTitle: '03 / Snelle Instellingen',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRKEL',
+    quickArcsLines: 'BOGEN & LIJNEN (CAD CURVES)',
     lblMinAngle: 'Min. bochthoek',
     lblClosing: 'Lijnen sluiten (tol.)',
     cpToolsLabel: 'PUNTEN (SELECTEER + DEL OM TE WISSEN)',
@@ -5348,6 +5756,7 @@ const state = {
   minAreaPct: 0.35,
   rectify90: true,
   autoCircle: true,
+  arcsAndLines: false,
   autoLevel: true,
   invert: false,
 
@@ -5428,6 +5837,7 @@ const els = {
   // Quick settings
   btnQuickAuto90: document.getElementById('btnQuickAuto90'),
   btnQuickAutoCircle: document.getElementById('btnQuickAutoCircle'),
+  btnQuickArcsLines: document.getElementById('btnQuickArcsLines'),
   sliderMinAngle: document.getElementById('sliderMinAngle'),
   valMinAngle: document.getElementById('valMinAngle'),
   sliderClosing: document.getElementById('sliderClosing'),
@@ -5532,6 +5942,7 @@ function savePersistedSettings() {
       minAreaPct: state.minAreaPct,
       rectify90: state.rectify90,
       autoCircle: state.autoCircle,
+      arcsAndLines: state.arcsAndLines,
       autoLevel: state.autoLevel,
       invert: state.invert,
       unit: state.unit,
@@ -5567,6 +5978,7 @@ function loadPersistedSettings() {
     if (typeof saved.minAreaPct === 'number') state.minAreaPct = saved.minAreaPct;
     if (typeof saved.rectify90 === 'boolean') state.rectify90 = saved.rectify90;
     if (typeof saved.autoCircle === 'boolean') state.autoCircle = saved.autoCircle;
+    if (typeof saved.arcsAndLines === 'boolean') state.arcsAndLines = saved.arcsAndLines;
     if (typeof saved.autoLevel === 'boolean') state.autoLevel = saved.autoLevel;
     if (typeof saved.invert === 'boolean') state.invert = saved.invert;
     if (['mm', 'cm', 'm'].includes(saved.unit)) state.unit = saved.unit;
@@ -5736,6 +6148,7 @@ function runDetection() {
     minAreaPct: state.minAreaPct,
     rectify90: state.rectify90,
     autoCircle: state.autoCircle,
+    arcsAndLines: state.arcsAndLines,
     autoLevel: state.autoLevel,
     invert: state.invert
   });
@@ -5838,6 +6251,19 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p2: [cx + r, cy],
       pxLen: r * 2,
       label: `${shape.index} · Ø`
+    };
+  } else if (shape.segmentsPx && shape.segmentsPx.length > 0) {
+    const halfW = (shape.obbWPx || 100) * 0.5;
+    const cx = shape.centroidPx[0];
+    const cy = shape.centroidPx[1];
+    state.calibRef = {
+      type: 'edge',
+      shapeId: shape.id,
+      edgeIdx: 0,
+      p1: [cx - halfW, cy],
+      p2: [cx + halfW, cy],
+      pxLen: Math.max(1, shape.obbWPx || 100),
+      label: `${shape.index} · ancho`
     };
   } else {
     const pts = shape.pointsPx;
@@ -6413,6 +6839,28 @@ function renderLeftImageCanvasAndOverlay() {
           const isRed = Boolean((s.lockedAxes && s.lockedAxes.d) || state.calibRef?.shapeId === s.id);
           html += renderMeasurePillSvg(cx, cy - r - 18, diamVal, s.id, 0, isRed);
         }
+      } else if (s.segmentsPx && s.segmentsPx.length > 0) {
+        // Render silky-smooth SVG Arcs + Lines directly over the photo!
+        const firstScr = imgToScreen(s.segmentsPx[0].p1[0], s.segmentsPx[0].p1[1]);
+        let d = `M ${firstScr[0].toFixed(1)} ${firstScr[1].toFixed(1)}`;
+        for (const sg of s.segmentsPx) {
+          const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+          if (sg.type === 'arc') {
+            const rScr = (sg.r * tr.scale).toFixed(1);
+            d += ` A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+          } else {
+            d += ` L ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+          }
+        }
+        d += ' Z';
+        html += `<path class="svg-shape-hit" data-img-shape-id="${s.id}" d="${d}"
+          fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" />`;
+        if (isSel) {
+          for (const sg of s.segmentsPx) {
+            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
+            html += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4.2" fill="#FFFFFF" stroke="#8A4414" stroke-width="1.8" pointer-events="none" />`;
+          }
+        }
       } else {
         const scrPts = s.pointsPx.map(([x, y]) => imgToScreen(x, y));
         const polyStr = scrPts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
@@ -6650,9 +7098,16 @@ function renderRightDxfViewport() {
     els.dxfPieceHud.hidden = false;
     els.dxfHudColor.style.backgroundColor = selMm.color;
     els.dxfHudTitle.textContent = `${selMm.index}`;
-    const dimDesc = selMm.circleMm
-      ? `Ø ${(selMm.circleMm.r * 2).toFixed(0)} ${u}`
-      : `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
+    let dimDesc = '';
+    if (selMm.circleMm) {
+      dimDesc = `Ø ${(selMm.circleMm.r * 2).toFixed(0)} ${u}`;
+    } else if (selMm.segmentsMm && selMm.segmentsMm.length > 0) {
+      const nArcs = selMm.segmentsMm.filter((sg) => sg.type === 'arc').length;
+      const nLines = selMm.segmentsMm.length - nArcs;
+      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${nArcs} arcos · ${nLines} líneas`;
+    } else {
+      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
+    }
     const areaDesc = state.calibrated ? ` · ${selMm.areaM2.toFixed(3)} m²` : '';
     els.dxfHudDesc.textContent = dimDesc + areaDesc;
   } else {
@@ -6693,6 +7148,8 @@ function renderSidebarState() {
   els.btnQuickAuto90.setAttribute('aria-pressed', state.rectify90 ? 'true' : 'false');
   els.btnQuickAutoCircle.classList.toggle('active', state.autoCircle);
   els.btnQuickAutoCircle.setAttribute('aria-pressed', state.autoCircle ? 'true' : 'false');
+  els.btnQuickArcsLines.classList.toggle('active', state.arcsAndLines);
+  els.btnQuickArcsLines.setAttribute('aria-pressed', state.arcsAndLines ? 'true' : 'false');
 
   if (activeCount > 0) {
     const extCount = model.shapesMm.filter((s) => !s.isHole).length;
@@ -7034,6 +7491,12 @@ els.btnQuickAutoCircle.addEventListener('click', () => {
   runDetection();
 });
 
+els.btnQuickArcsLines.addEventListener('click', () => {
+  state.arcsAndLines = !state.arcsAndLines;
+  savePersistedSettings();
+  runDetection();
+});
+
 els.sliderMinAngle.addEventListener('input', () => {
   state.minCurveAngleDeg = parseInt(els.sliderMinAngle.value, 10);
   els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
@@ -7239,6 +7702,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.minAreaPct = 0.35;
   state.rectify90 = true;
   state.autoCircle = true;
+  state.arcsAndLines = false;
   state.autoLevel = true;
   state.invert = false;
   state.showImgMask = false;

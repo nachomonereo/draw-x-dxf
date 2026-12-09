@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=12';
+} from './vision.js?v=13';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=12';
+} from './dxf.js?v=13';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -45,6 +45,7 @@ const I18N = {
     sec03QuickTitle: '03 / Ajustes Rápidos',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CÍRCULO',
+    quickArcsLines: 'ARCOS Y LÍNEAS (CURVAS CAD)',
     lblMinAngle: 'Ángulo mín. curva',
     lblClosing: 'Cerrar líneas (tol.)',
     cpToolsLabel: 'PUNTOS (SELECCIONA + SUPR PARA BORRAR)',
@@ -152,6 +153,7 @@ const I18N = {
     sec03QuickTitle: '03 / Quick Settings',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRCLE',
+    quickArcsLines: 'ARCS & LINES (CAD CURVES)',
     lblMinAngle: 'Min curve angle',
     lblClosing: 'Close lines (tol.)',
     cpToolsLabel: 'POINTS (SELECT + DEL TO DELETE)',
@@ -257,6 +259,7 @@ const I18N = {
     sec03QuickTitle: '03 / Snelle Instellingen',
     quickAuto90: 'AUTO 90°',
     quickAutoCircle: 'AUTO CIRKEL',
+    quickArcsLines: 'BOGEN & LIJNEN (CAD CURVES)',
     lblMinAngle: 'Min. bochthoek',
     lblClosing: 'Lijnen sluiten (tol.)',
     cpToolsLabel: 'PUNTEN (SELECTEER + DEL OM TE WISSEN)',
@@ -357,6 +360,7 @@ const state = {
   minAreaPct: 0.35,
   rectify90: true,
   autoCircle: true,
+  arcsAndLines: false,
   autoLevel: true,
   invert: false,
 
@@ -437,6 +441,7 @@ const els = {
   // Quick settings
   btnQuickAuto90: document.getElementById('btnQuickAuto90'),
   btnQuickAutoCircle: document.getElementById('btnQuickAutoCircle'),
+  btnQuickArcsLines: document.getElementById('btnQuickArcsLines'),
   sliderMinAngle: document.getElementById('sliderMinAngle'),
   valMinAngle: document.getElementById('valMinAngle'),
   sliderClosing: document.getElementById('sliderClosing'),
@@ -541,6 +546,7 @@ function savePersistedSettings() {
       minAreaPct: state.minAreaPct,
       rectify90: state.rectify90,
       autoCircle: state.autoCircle,
+      arcsAndLines: state.arcsAndLines,
       autoLevel: state.autoLevel,
       invert: state.invert,
       unit: state.unit,
@@ -576,6 +582,7 @@ function loadPersistedSettings() {
     if (typeof saved.minAreaPct === 'number') state.minAreaPct = saved.minAreaPct;
     if (typeof saved.rectify90 === 'boolean') state.rectify90 = saved.rectify90;
     if (typeof saved.autoCircle === 'boolean') state.autoCircle = saved.autoCircle;
+    if (typeof saved.arcsAndLines === 'boolean') state.arcsAndLines = saved.arcsAndLines;
     if (typeof saved.autoLevel === 'boolean') state.autoLevel = saved.autoLevel;
     if (typeof saved.invert === 'boolean') state.invert = saved.invert;
     if (['mm', 'cm', 'm'].includes(saved.unit)) state.unit = saved.unit;
@@ -745,6 +752,7 @@ function runDetection() {
     minAreaPct: state.minAreaPct,
     rectify90: state.rectify90,
     autoCircle: state.autoCircle,
+    arcsAndLines: state.arcsAndLines,
     autoLevel: state.autoLevel,
     invert: state.invert
   });
@@ -847,6 +855,19 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p2: [cx + r, cy],
       pxLen: r * 2,
       label: `${shape.index} · Ø`
+    };
+  } else if (shape.segmentsPx && shape.segmentsPx.length > 0) {
+    const halfW = (shape.obbWPx || 100) * 0.5;
+    const cx = shape.centroidPx[0];
+    const cy = shape.centroidPx[1];
+    state.calibRef = {
+      type: 'edge',
+      shapeId: shape.id,
+      edgeIdx: 0,
+      p1: [cx - halfW, cy],
+      p2: [cx + halfW, cy],
+      pxLen: Math.max(1, shape.obbWPx || 100),
+      label: `${shape.index} · ancho`
     };
   } else {
     const pts = shape.pointsPx;
@@ -1422,6 +1443,28 @@ function renderLeftImageCanvasAndOverlay() {
           const isRed = Boolean((s.lockedAxes && s.lockedAxes.d) || state.calibRef?.shapeId === s.id);
           html += renderMeasurePillSvg(cx, cy - r - 18, diamVal, s.id, 0, isRed);
         }
+      } else if (s.segmentsPx && s.segmentsPx.length > 0) {
+        // Render silky-smooth SVG Arcs + Lines directly over the photo!
+        const firstScr = imgToScreen(s.segmentsPx[0].p1[0], s.segmentsPx[0].p1[1]);
+        let d = `M ${firstScr[0].toFixed(1)} ${firstScr[1].toFixed(1)}`;
+        for (const sg of s.segmentsPx) {
+          const p2Scr = imgToScreen(sg.p2[0], sg.p2[1]);
+          if (sg.type === 'arc') {
+            const rScr = (sg.r * tr.scale).toFixed(1);
+            d += ` A ${rScr} ${rScr} 0 ${sg.largeArc} ${sg.sweepFlag} ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+          } else {
+            d += ` L ${p2Scr[0].toFixed(1)} ${p2Scr[1].toFixed(1)}`;
+          }
+        }
+        d += ' Z';
+        html += `<path class="svg-shape-hit" data-img-shape-id="${s.id}" d="${d}"
+          fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" />`;
+        if (isSel) {
+          for (const sg of s.segmentsPx) {
+            const [vx, vy] = imgToScreen(sg.p1[0], sg.p1[1]);
+            html += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4.2" fill="#FFFFFF" stroke="#8A4414" stroke-width="1.8" pointer-events="none" />`;
+          }
+        }
       } else {
         const scrPts = s.pointsPx.map(([x, y]) => imgToScreen(x, y));
         const polyStr = scrPts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
@@ -1659,9 +1702,16 @@ function renderRightDxfViewport() {
     els.dxfPieceHud.hidden = false;
     els.dxfHudColor.style.backgroundColor = selMm.color;
     els.dxfHudTitle.textContent = `${selMm.index}`;
-    const dimDesc = selMm.circleMm
-      ? `Ø ${(selMm.circleMm.r * 2).toFixed(0)} ${u}`
-      : `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
+    let dimDesc = '';
+    if (selMm.circleMm) {
+      dimDesc = `Ø ${(selMm.circleMm.r * 2).toFixed(0)} ${u}`;
+    } else if (selMm.segmentsMm && selMm.segmentsMm.length > 0) {
+      const nArcs = selMm.segmentsMm.filter((sg) => sg.type === 'arc').length;
+      const nLines = selMm.segmentsMm.length - nArcs;
+      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${nArcs} arcos · ${nLines} líneas`;
+    } else {
+      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
+    }
     const areaDesc = state.calibrated ? ` · ${selMm.areaM2.toFixed(3)} m²` : '';
     els.dxfHudDesc.textContent = dimDesc + areaDesc;
   } else {
@@ -1702,6 +1752,8 @@ function renderSidebarState() {
   els.btnQuickAuto90.setAttribute('aria-pressed', state.rectify90 ? 'true' : 'false');
   els.btnQuickAutoCircle.classList.toggle('active', state.autoCircle);
   els.btnQuickAutoCircle.setAttribute('aria-pressed', state.autoCircle ? 'true' : 'false');
+  els.btnQuickArcsLines.classList.toggle('active', state.arcsAndLines);
+  els.btnQuickArcsLines.setAttribute('aria-pressed', state.arcsAndLines ? 'true' : 'false');
 
   if (activeCount > 0) {
     const extCount = model.shapesMm.filter((s) => !s.isHole).length;
@@ -2043,6 +2095,12 @@ els.btnQuickAutoCircle.addEventListener('click', () => {
   runDetection();
 });
 
+els.btnQuickArcsLines.addEventListener('click', () => {
+  state.arcsAndLines = !state.arcsAndLines;
+  savePersistedSettings();
+  runDetection();
+});
+
 els.sliderMinAngle.addEventListener('input', () => {
   state.minCurveAngleDeg = parseInt(els.sliderMinAngle.value, 10);
   els.valMinAngle.textContent = `${state.minCurveAngleDeg}°`;
@@ -2248,6 +2306,7 @@ document.getElementById('btnResetAll').addEventListener('click', () => {
   state.minAreaPct = 0.35;
   state.rectify90 = true;
   state.autoCircle = true;
+  state.arcsAndLines = false;
   state.autoLevel = true;
   state.invert = false;
   state.showImgMask = false;

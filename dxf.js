@@ -55,12 +55,74 @@ export function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') 
         }
       : null;
 
+    const segmentsMm = s.segmentsPx
+      ? s.segmentsPx.map((sg) => {
+          const p1 = toMm(sg.p1[0], sg.p1[1]);
+          const p2 = toMm(sg.p2[0], sg.p2[1]);
+          if (sg.type === 'arc') {
+            const [cx, cy] = toMm(sg.cx, sg.cy);
+            const r = sg.r * scale;
+            const bulgeCad = -(sg.bulgeScreen || 0);
+            const normDeg = (rad) => {
+              let d = (rad * 180) / Math.PI;
+              while (d < 0) d += 360;
+              while (d >= 360) d -= 360;
+              return d;
+            };
+            const a1 = normDeg(Math.atan2(p1[1] - cy, p1[0] - cx));
+            const a2 = normDeg(Math.atan2(p2[1] - cy, p2[0] - cx));
+            const startAngleDeg = bulgeCad >= 0 ? a1 : a2;
+            const endAngleDeg = bulgeCad >= 0 ? a2 : a1;
+            return {
+              type: 'arc',
+              p1,
+              p2,
+              cx,
+              cy,
+              r,
+              bulgeCad,
+              largeArc: sg.largeArc,
+              sweepFlag: sg.sweepFlag,
+              startAngleDeg,
+              endAngleDeg,
+              arcLenMm: Math.abs(sg.sweepScreen || 0) * r
+            };
+          }
+          return {
+            type: 'line',
+            p1,
+            p2,
+            bulgeCad: 0,
+            arcLenMm: Math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+          };
+        })
+      : null;
+
     let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
     if (circleMm) {
       bMinX = circleMm.cx - circleMm.r;
       bMaxX = circleMm.cx + circleMm.r;
       bMinY = circleMm.cy - circleMm.r;
       bMaxY = circleMm.cy + circleMm.r;
+    } else if (segmentsMm) {
+      for (const sg of segmentsMm) {
+        bMinX = Math.min(bMinX, sg.p1[0], sg.p2[0]);
+        bMaxX = Math.max(bMaxX, sg.p1[0], sg.p2[0]);
+        bMinY = Math.min(bMinY, sg.p1[1], sg.p2[1]);
+        bMaxY = Math.max(bMaxY, sg.p1[1], sg.p2[1]);
+        if (sg.type === 'arc') {
+          const step = ((sg.endAngleDeg - sg.startAngleDeg + 360) % 360) / 6;
+          for (let k = 1; k < 6; k++) {
+            const rad = ((sg.startAngleDeg + step * k) * Math.PI) / 180;
+            const ax = sg.cx + Math.cos(rad) * sg.r;
+            const ay = sg.cy + Math.sin(rad) * sg.r;
+            if (ax < bMinX) bMinX = ax;
+            if (ax > bMaxX) bMaxX = ax;
+            if (ay < bMinY) bMinY = ay;
+            if (ay > bMaxY) bMaxY = ay;
+          }
+        }
+      }
     } else {
       for (const [x, y] of ptsMm) {
         if (x < bMinX) bMinX = x;
@@ -70,13 +132,16 @@ export function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') 
       }
     }
 
-    const widthMm = s.obbWPx * scale;
-    const heightMm = s.obbHPx * scale;
+    const widthMm = segmentsMm ? bMaxX - bMinX : s.obbWPx * scale;
+    const heightMm = segmentsMm ? bMaxY - bMinY : s.obbHPx * scale;
     const areaMm2 = circleMm ? Math.PI * circleMm.r * circleMm.r : polygonArea(ptsMm);
-    const perimeterMm = circleMm ? 2 * Math.PI * circleMm.r : polygonPerimeter(ptsMm);
+    const perimeterMm = circleMm
+      ? 2 * Math.PI * circleMm.r
+      : segmentsMm
+      ? segmentsMm.reduce((acc, sg) => acc + sg.arcLenMm, 0)
+      : polygonPerimeter(ptsMm);
     const centroidMm = circleMm ? [circleMm.cx, circleMm.cy] : polygonCentroid(ptsMm);
 
-    // Individual edge lengths in mm
     const edgesMm = [];
     if (!circleMm) {
       for (let i = 0; i < ptsMm.length; i++) {
@@ -87,7 +152,7 @@ export function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') 
           a,
           b,
           mid: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5],
-          lengthMm: Math.hypot(b[0] - a[0], b[1] - a[1])
+          lengthMm: segmentsMm && segmentsMm[i] ? segmentsMm[i].arcLenMm : Math.hypot(b[0] - a[0], b[1] - a[1])
         });
       }
     }
@@ -95,6 +160,7 @@ export function buildScaledCadModel(shapes, mmPerPx, originMode = 'bottomLeft') 
     return {
       ...s,
       pointsMm: ptsMm,
+      segmentsMm,
       circleMm,
       widthMm,
       heightMm,
@@ -201,6 +267,28 @@ export function generateDxfString(cadModel, options = {}) {
       dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${(cx - arm).toFixed(3)}\n20\n${cy.toFixed(3)}\n30\n0.0\n11\n${(cx + arm).toFixed(3)}\n21\n${cy.toFixed(3)}\n31\n0.0\n`;
       dxf += `0\nLINE\n8\n05_CENTER_MARKS\n10\n${cx.toFixed(3)}\n20\n${(cy - arm).toFixed(3)}\n30\n0.0\n11\n${cx.toFixed(3)}\n21\n${(cy + arm).toFixed(3)}\n31\n0.0\n`;
       entityCount += 4;
+    } else if (s.segmentsMm && s.segmentsMm.length > 0) {
+      if (entityType === 'LINE') {
+        for (const sg of s.segmentsMm) {
+          if (sg.type === 'arc') {
+            dxf += `0\nARC\n8\n${s.layer}\n10\n${sg.cx.toFixed(3)}\n20\n${sg.cy.toFixed(3)}\n30\n0.0\n40\n${sg.r.toFixed(3)}\n50\n${sg.startAngleDeg.toFixed(3)}\n51\n${sg.endAngleDeg.toFixed(3)}\n`;
+          } else {
+            dxf += `0\nLINE\n8\n${s.layer}\n10\n${sg.p1[0].toFixed(3)}\n20\n${sg.p1[1].toFixed(3)}\n30\n0.0\n11\n${sg.p2[0].toFixed(3)}\n21\n${sg.p2[1].toFixed(3)}\n31\n0.0\n`;
+          }
+          entityCount++;
+        }
+      } else {
+        // Single closed POLYLINE with true DXF Bulge (group code 42) for G2/G3 circular arcs!
+        dxf += `0\nPOLYLINE\n8\n${s.layer}\n66\n1\n70\n1\n10\n0.0\n20\n0.0\n30\n0.0\n`;
+        for (const sg of s.segmentsMm) {
+          dxf += `0\nVERTEX\n8\n${s.layer}\n10\n${sg.p1[0].toFixed(3)}\n20\n${sg.p1[1].toFixed(3)}\n30\n0.0\n`;
+          if (sg.type === 'arc' && Math.abs(sg.bulgeCad) > 1e-5) {
+            dxf += `42\n${sg.bulgeCad.toFixed(6)}\n`;
+          }
+        }
+        dxf += `0\nSEQEND\n8\n${s.layer}\n`;
+        entityCount++;
+      }
     } else {
       appendClosedPoly(s.pointsMm, s.layer);
       entityCount += entityType === 'LINE' ? s.pointsMm.length : 1;
@@ -613,6 +701,26 @@ export function renderDxfSvgMarkup(cadModel, viewOpts = {}) {
         <line x1="${cx.toFixed(2)}" y1="${(cy - cr).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + cr).toFixed(2)}" stroke="${cStroke}" stroke-width="${(strokeUnit * 1.35).toFixed(3)}" />
         <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(strokeUnit * 2.4).toFixed(2)}" fill="${cStroke}" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.7).toFixed(3)}" />
       </g>`;
+    } else if (s.segmentsMm && s.segmentsMm.length > 0) {
+      let d = `M ${s.segmentsMm[0].p1[0].toFixed(2)} ${(-s.segmentsMm[0].p1[1]).toFixed(2)}`;
+      for (const sg of s.segmentsMm) {
+        const x2 = sg.p2[0].toFixed(2);
+        const y2 = (-sg.p2[1]).toFixed(2);
+        if (sg.type === 'arc') {
+          d += ` A ${sg.r.toFixed(2)} ${sg.r.toFixed(2)} 0 ${sg.largeArc} ${sg.sweepFlag} ${x2} ${y2}`;
+        } else {
+          d += ` L ${x2} ${y2}`;
+        }
+      }
+      d += ' Z';
+      html += `<path class="svg-shape-hit" data-shape-id="${s.id}" d="${d}"
+        fill="${fillCol}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${sw.toFixed(3)}" stroke-linejoin="round" />`;
+      if (isSel) {
+        for (const sg of s.segmentsMm) {
+          html += `<circle cx="${sg.p1[0].toFixed(2)}" cy="${(-sg.p1[1]).toFixed(2)}" r="${(strokeUnit * 1.9).toFixed(2)}"
+            fill="#8A4414" stroke="#FFFFFF" stroke-width="${(strokeUnit * 0.6).toFixed(3)}" pointer-events="none" />`;
+        }
+      }
     } else {
       const ptsAttr = s.pointsMm.map(([x, y]) => `${x.toFixed(2)},${(-y).toFixed(2)}`).join(' ');
       html += `<polygon class="svg-shape-hit" data-shape-id="${s.id}" points="${ptsAttr}"

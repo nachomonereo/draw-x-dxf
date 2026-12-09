@@ -621,6 +621,10 @@ body {
   border-color: #FFFFFF;
 }
 
+.quick-toggle-btn.full-span {
+  grid-column: 1 / -1;
+}
+
 .cp-tools-block {
   padding-top: 10px;
   border-top: 1px dashed var(--color-border);
