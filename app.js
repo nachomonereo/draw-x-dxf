@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=9';
+} from './vision.js?v=10';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=9';
+} from './dxf.js?v=10';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -2383,19 +2383,18 @@ els.imageOverlaySvg.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Control point vertex handle (select + drag vertex; quick click opens angle popover)
+  // Control point vertex handle: NEVER drag/move it — select it immediately and open angle editor!
   const vHandle = e.target.closest('[data-vertex-shape]');
   if (vHandle) {
     const sid = vHandle.getAttribute('data-vertex-shape');
     const vIdx = parseInt(vHandle.getAttribute('data-vertex-idx'), 10);
     const shape = state.shapes.find((s) => s.id === sid);
-    if (shape) {
+    if (shape && !shape.circlePx) {
       state.selectedShapeId = sid;
       state.selectedVertexIdx = vIdx;
-      pushUndoSnapshot();
-      state.draggingVertex = { shapeId: sid, vertexIdx: vIdx, moved: false };
-      els.imageOverlaySvg.setPointerCapture(e.pointerId);
+      els.quickMeasurePopover.hidden = true;
       renderLeftImageCanvasAndOverlay();
+      showVertexAnglePopover(shape, vIdx);
       return;
     }
   }
@@ -2468,21 +2467,6 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
 
-  if (state.draggingVertex) {
-    const shape = state.shapes.find((s) => s.id === state.draggingVertex.shapeId);
-    if (shape && !shape.circlePx) {
-      const pt = screenToImg(sx, sy);
-      shape.pointsPx[state.draggingVertex.vertexIdx] = [
-        Math.max(0, Math.min(state.workingCanvas.width, pt[0])),
-        Math.max(0, Math.min(state.workingCanvas.height, pt[1]))
-      ];
-      state.draggingVertex.moved = true;
-      recomputeShapeMetrics(shape);
-      updateAllViews();
-    }
-    return;
-  }
-
   if (state.draggingPerspIdx >= 0 && state.perspCorners) {
     const pt = screenToImg(sx, sy);
     state.perspCorners[state.draggingPerspIdx] = [
@@ -2519,17 +2503,6 @@ els.imageOverlaySvg.addEventListener('pointermove', (e) => {
 });
 
 els.imageOverlaySvg.addEventListener('pointerup', () => {
-  if (state.draggingVertex) {
-    const dv = state.draggingVertex;
-    state.draggingVertex = null;
-    if (!dv.moved) {
-      if (state.undoStack.length > 0) state.undoStack.pop();
-      const shape = state.shapes.find((s) => s.id === dv.shapeId);
-      if (shape && !shape.circlePx && state.activeTool === 'select') {
-        showVertexAnglePopover(shape, dv.vertexIdx);
-      }
-    }
-  }
   if (imgPanState) {
     const ps = imgPanState;
     imgPanState = null;

@@ -672,14 +672,6 @@ body {
 }
 
 .svg-vertex-handle {
-  cursor: grab;
-}
-
-.svg-vertex-handle:active {
-  cursor: grabbing;
-}
-
-.svg-vertex-handle.del-mode {
   cursor: pointer;
 }
 
