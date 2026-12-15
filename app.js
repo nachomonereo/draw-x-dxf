@@ -7,21 +7,21 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=24';
+} from './vision.js?v=25';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=24';
+} from './dxf.js?v=25';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
 // ============================================================================
 const I18N = {
   es: {
-    subtitle: 'DRAWING TO DXF',
+    subtitle: 'DRAWING TO DXF · HERSOEWOODX',
     step1: 'Foto',
     step2: 'Medida',
     step3: 'DXF',
@@ -144,7 +144,7 @@ const I18N = {
     toastUndo: 'Cambio deshecho'
   },
   en: {
-    subtitle: 'DRAWING TO DXF',
+    subtitle: 'DRAWING TO DXF · HERSOEWOODX',
     step1: 'Photo',
     step2: 'Size',
     step3: 'DXF',
@@ -265,7 +265,7 @@ const I18N = {
     toastUndo: 'Undone'
   },
   nl: {
-    subtitle: 'DRAWING TO DXF',
+    subtitle: 'DRAWING TO DXF · HERSOEWOODX',
     step1: 'Foto',
     step2: 'Maat',
     step3: 'DXF',

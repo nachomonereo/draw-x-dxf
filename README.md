@@ -1,7 +1,7 @@
 # DRAW-X — Drawing to DXF
 
-**Live Web App (GitHub Pages):** [https://nachomonereo.github.io/draw-x-dxf/](https://nachomonereo.github.io/draw-x-dxf/)  
-**GitHub Repository:** [https://github.com/nachomonereo/draw-x-dxf](https://github.com/nachomonereo/draw-x-dxf)  
+**Live Web App (GitHub Pages):** [https://hersoewoodx.github.io/draw-x-dxf/](https://hersoewoodx.github.io/draw-x-dxf/)  
+**GitHub Repository:** [https://github.com/hersoewoodx/draw-x-dxf](https://github.com/hersoewoodx/draw-x-dxf)  
 **Languages:** Español (`ES`) · English (`EN`) · Nederlands (`NL`)
 
 Aplicación web autónoma (sin instalación ni servidor backend, estilo arquitectónico Swiss-grid) para subir una foto o boceto de un dibujo, reconocer automáticamente cuadrados, rectángulos, polígonos, curvas y círculos, fijar medidas reales en milímetros y exportar un archivo `.DXF` escalado 1:1 listo para CNC/CAD.
