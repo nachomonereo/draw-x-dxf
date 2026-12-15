@@ -1,29 +1,84 @@
-# DRAW-X — Drawing to DXF
+# DRAW-X // Hand-Sketch & Photo to 1:1 CNC .DXF Studio
 
 **Live Web App (GitHub Pages):** [https://hersoewoodx.github.io/draw-x-dxf/](https://hersoewoodx.github.io/draw-x-dxf/)  
 **GitHub Repository:** [https://github.com/hersoewoodx/draw-x-dxf](https://github.com/hersoewoodx/draw-x-dxf)  
 **Languages:** Español (`ES`) · English (`EN`) · Nederlands (`NL`)
 
-Aplicación web autónoma (sin instalación ni servidor backend, estilo arquitectónico Swiss-grid) para subir una foto o boceto de un dibujo, reconocer automáticamente cuadrados, rectángulos, polígonos, curvas y círculos, fijar medidas reales en milímetros y exportar un archivo `.DXF` escalado 1:1 listo para CNC/CAD.
+DRAW-X is a standalone, zero-build, 100% client-side computer-vision and CAD web application (Vanilla ES Modules + Canvas + SVG + native 1:1 `.DXF` exporter). Workshop operators and designers can snap a photo or upload a hand-drawn sketch (marker or pencil, even on lined notebook paper or multi-part furniture elevations), lock real-world millimeter dimensions and corner angles directly on the drawing, and export or share a production-ready **1:1 `.DXF`** file for CNC routing and CAD.
 
-## Flujo rápido en taller
-1. **Subir Foto / Dibujo**: Haz clic en `SUBIR O HACER FOTO`, arrastra una imagen o pega (`Ctrl+V`).
-2. **Medida Real (mm) y Ángulos**:
-   - Toca cualquier lado sobre la foto y escribe su medida real en `mm`, `cm` o `m`.
-   - Cada segmento fijado queda bloqueado en **rojo (`#C83228`)** y las demás modificaciones no alteran las medidas ya fijadas.
-   - Puedes definir el **ángulo del objeto** (`Ángulo objeto`) o hacer clic en cualquier **vértice** para fijar un ángulo interior exacto (`45°`, `90°`, `120°`, `135°` o personalizado).
-3. **Ajustes Rápidos**:
-   - `AUTO 90°` — Rectifica rectángulos/cuadrados o conserva ángulos exactos del boceto.
-   - `AUTO CÍRCULO` — Exporta círculos como entidad DXF `CIRCLE` nativa o como polilínea.
-   - `Ángulo mín. curva (3°–35°)` — Controla el número de segmentos de la polilínea en curvas.
-   - `Cerrar líneas (0–8 px)` — Tolerancia para cerrar trazos abiertos en dibujos a mano.
-   - **Puntos de control y borrado**: arrastra vértices, usa `+ Punto` / `− Punto` (o doble clic en bordes/vértices) y pulsa **`Delete` (`Supr`)** para borrar piezas o vértices (`Ctrl+Z` para deshacer).
-   - **Navegación con zoom**: pulsa `MOVER`, mantén `Espacio + arrastrar`, o arrastra con **clic derecho / botón central**.
-4. **Exportar `.DXF`**: Descarga directa en escala 1:1 milímetros (`$INSUNITS = 4`, capas `01_CUT_EXTERIOR`, `02_CUT_INTERIOR`, `04_PART_LABELS`).
+---
 
-## Ejecutar en local
-Haz doble clic en `INICIAR-DRAW-X.bat` o ejecuta:
+## 1. Quick Start for Developers
+
+No build tools, bundlers, external dependencies, or `npm install` are required — the entire vision and CAD engine runs locally in the browser.
+
+### Project Files
+| File | Role |
+|---|---|
+| `index.html` | Swiss-grid desktop workspace & ultra-minimal full-screen mobile UI (`01 Upload`, `02 Real Size`, `03 Quick Settings`, collapsible Pro/Developer drawer, `Plan / PDF` modal, `DXF Inspector` modal, and `SHARE / EXPORT` destination sheet). |
+| `vision.js` | Client-side computer vision engine: local adaptive thresholding, Zhang-Suen skeleton T-joint/L-corner gap bridging for open pencil strokes, per-component morphological spur/speckle removal, topological frame air-cavity filtering, multi-scale corner & curve simplification, circle recognition, 4-point homography perspective warp, and G0-exact circular `ARC` + `LINE` fitting. |
+| `dxf.js` | 1:1 millimeter CAD model builder, multi-layer ASCII `.DXF` R12/2000 generator (`POLYLINE` with Bulge `42`, native `CIRCLE` + center marks, `ARC`, `LINE`), `.DXF` parser/verifier, and interactive SVG technical blueprint renderer. |
+| `app.js` | Main controller: trilingual `I18N` (`es`/`en`/`nl`), independent red-locked segment dimension solver, amber-locked vertex angle solver, multi-touch 2-finger pinch-to-zoom & pan, unified mobile Photo/CAD toggle, `localStorage` settings persistence, and native `SHARE` / Save `.DXF` / `.PDF` export. |
+| `styles.css` | Architectural Swiss-grid styling (`#141414`, `#FFFFFF`, `#F5F1E8`, `#C83228`), high-legibility typography, touch hit zones, full-screen mobile workspace, and `@media print` A3 landscape blueprint rules. |
+| `DRAW-X-OFFLINE.html` | Single self-contained offline HTML bundle (zero server required — opens directly via double-click on any PC). |
+| `build-portable.ps1` | PowerShell packaging script that compiles `DRAW-X-OFFLINE.html` and builds `DRAW-X-PORTABLE.zip`. |
+| `INICIAR-DRAW-X.bat` | One-click Windows launcher. |
+| `INSTALAR-EN-ESCRITORIO.bat` | Copies the portable app to the Windows PC and creates a Desktop shortcut. |
+
+### Run Locally
 ```bash
+# Inside the drawing-to-dxf folder:
 python -m http.server 8090
+# Open http://localhost:8090/
 ```
-y abre `http://localhost:8090/`.
+*(On Windows, you can also simply double-click `DRAW-X-OFFLINE.html` or `INICIAR-DRAW-X.bat` without Python or internet.)*
+
+### Deploy Updates to GitHub Pages
+```bash
+git clone https://github.com/hersoewoodx/draw-x-dxf.git
+cd draw-x-dxf
+# Verify JS syntax and rebuild offline/portable bundles:
+node --check vision.js
+node --check dxf.js
+node --check app.js
+powershell -ExecutionPolicy Bypass -File build-portable.ps1
+git add -A
+git commit -m "Describe your update"
+git push origin main
+```
+
+---
+
+## 2. Workshop Workflow (Desktop & Phone)
+
+1. **Snap Photo or Upload Sketch**:
+   - Click `UPLOAD OR TAKE PHOTO` (or `PHOTO` on mobile), drag & drop an image, or paste from clipboard (`Ctrl+V`).
+   - Works with felt-tip marker drawings, graphite/charcoal pencil sketches, lined notebook paper, and multi-piece furniture sketches.
+2. **Lock Real Dimensions & Corner Angles**:
+   - Tap any edge or dimension badge directly on the softened tracing-paper drawing and enter its real measurement (`mm`, `cm`, or `m`).
+   - The first measurement calibrates global 1:1 scale; subsequent measurements adjust individual edges independently. Every locked dimension turns **bold red (`#C83228`)** and stays strictly fixed while editing adjacent sides.
+   - Tap any control vertex to set an exact interior angle (`45°`, `90°`, `120°`, `135°`, or custom degrees) — edited vertices highlight in **amber (`#E07A00`)** without accidental vertex dragging.
+3. **Quick Settings**:
+   - **`AUTO 90°`** — Rectifies orthogonal squares, rectangles, and L-shapes or preserves raw hand-drawn angles.
+   - **`AUTO CIRCLE`** — Detects circular contours and exports native DXF `CIRCLE` entities with visible `+` center crosshairs.
+   - **`ARCS & LINES (CAD CURVES)`** — Fits true circular arcs and straight lines to curved parts (exports DXF `POLYLINE` with bulge `42` or native `ARC` + `LINE` entities).
+   - **`Fidelity (1–10)`** — Higher values add more control points along curves; lower values simplify strictly toward primary sharp corners.
+   - **`Min curve angle` & `Close lines (tol.)`** — Fine-tune curve segmentation density and open-stroke gap bridging.
+   - **Control Points & Deletion** — Use `+ Add point` (or double-click an edge) to insert a vertex; select any vertex or piece and press `Delete` (`Ctrl+Z` to undo). Deleted pieces remain excluded even when adjusting sliders.
+4. **Full-Screen Mobile Mode**:
+   - On phones and touch devices, settings stay tucked inside a slide-up bottom drawer (`⚙`) so the detected drawing fills the entire screen.
+   - Supports **2-finger pinch-to-zoom**, **1-finger drag-to-pan**, direct tap-to-edit values, a top-left toggle dot to switch between **Light Photo + CAD** and **Clean CAD Sheet** in place, and a one-tap **`SHARE`** sheet (`Share to an App...`, `Save .DXF File`, or `Save .PDF Plan`).
+
+---
+
+## 3. 1:1 Multi-Layer `.DXF` Specification
+
+All exported `.DXF` files use metric millimeter units (`$INSUNITS = 4`) with clean layer separation compatible with AutoCAD, Rhino, Fusion 360, VCarve, Aspire, and industrial CNC routers:
+
+| Layer | Color | Contents |
+|---|---|---|
+| `01_CUT_EXTERIOR` | Blue (`5`) | Closed outer part contours (`POLYLINE`, `CIRCLE`, `ARC` / `LINE`). |
+| `02_CUT_INTERIOR` | Red (`1`) | Interior cutouts, pockets, and through-holes. |
+| `04_PART_LABELS` | Green (`3`) | Optional part numbers and overall millimeter bounding dimensions. |
+| `05_CENTER_MARKS` | Amber (`30`) | Circle center `POINT` entities and `+` crosshair `LINE` marks. |
+| `00_STOCK_BOARD` | Gray (`8`) | Optional `2440 × 1220 mm` reference stock sheet frame. |
