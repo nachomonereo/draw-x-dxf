@@ -2,9 +2,10 @@
 
 **Live Web App (GitHub Pages):** [https://hersoewoodx.github.io/draw-x-dxf/](https://hersoewoodx.github.io/draw-x-dxf/)  
 **GitHub Repository:** [https://github.com/hersoewoodx/draw-x-dxf](https://github.com/hersoewoodx/draw-x-dxf)  
-**Languages:** Español (`ES`) · English (`EN`) · Nederlands (`NL`)
+**Collaboration:** **IAAC** (Institute for Advanced Architecture of Catalonia) × **HERSO** — European **eWoodX / CIRCULOOS** Project  
+**Supported UI Languages:** English (`EN`) · Spanish (`ES`) · Dutch (`NL`)
 
-DRAW-X is a standalone, zero-build, 100% client-side computer-vision and CAD web application (Vanilla ES Modules + Canvas + SVG + native 1:1 `.DXF` exporter). Workshop operators and designers can snap a photo or upload a hand-drawn sketch (marker or pencil, even on lined notebook paper or multi-part furniture elevations), lock real-world millimeter dimensions and corner angles directly on the drawing, and export or share a production-ready **1:1 `.DXF`** file for CNC routing and CAD.
+DRAW-X is a standalone, zero-build, 100% client-side computer-vision and CAD web application (Vanilla ES Modules + Canvas + SVG + native 1:1 `.DXF` exporter), developed in collaboration between **IAAC (Institute for Advanced Architecture of Catalonia)** and **HERSO** within the European **eWoodX** project under the **CIRCULOOS** Horizon Europe programme. Workshop operators and designers can snap a photo or upload a hand-drawn sketch (marker or pencil, even on lined notebook paper or multi-part furniture elevations), lock real-world millimeter dimensions and corner angles directly on the drawing, and export or share a production-ready **1:1 `.DXF`** file for circular wood remanufacturing, CNC routing, and CAD.
 
 ---
 
@@ -82,3 +83,14 @@ All exported `.DXF` files use metric millimeter units (`$INSUNITS = 4`) with cle
 | `04_PART_LABELS` | Green (`3`) | Optional part numbers and overall millimeter bounding dimensions. |
 | `05_CENTER_MARKS` | Amber (`30`) | Circle center `POINT` entities and `+` crosshair `LINE` marks. |
 | `00_STOCK_BOARD` | Gray (`8`) | Optional `2440 × 1220 mm` reference stock sheet frame. |
+
+---
+
+## 4. Credits & European Research Context (`eWoodX` · `CIRCULOOS`)
+
+This project was developed in collaboration between:
+- **IAAC — Institute for Advanced Architecture of Catalonia** (Barcelona, Spain)
+- **HERSO** (Circular Woodworkers, Netherlands)
+
+Developed within the framework of the **eWoodX** project (*Extended Wood Remanufacturing for the CIRCULOOS Wood Pilot*), part of the European **CIRCULOOS** initiative funded under the European Union's **Horizon Europe** research and innovation programme, dedicated to scaling circular wood recovery, digital traceability, and accessible CAD/CNC remanufacturing workflows.
+
