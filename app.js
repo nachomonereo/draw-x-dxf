@@ -7,14 +7,14 @@ import {
   createSampleSketchCanvas,
   polygonArea,
   polygonCentroid
-} from './vision.js?v=25';
+} from './vision.js?v=26';
 
 import {
   buildScaledCadModel,
   generateDxfString,
   parseDxfToShapes,
   renderDxfSvgMarkup
-} from './dxf.js?v=25';
+} from './dxf.js?v=26';
 
 // ============================================================================
 // 1. TRILINGUAL I18N (ES default, EN, NL)
@@ -114,6 +114,18 @@ const I18N = {
     dxfSummaryTitle: '02 // RESUMEN DE ENTIDADES DXF',
     btnCopyDxf: 'COPIAR CÓDIGO DXF',
     dxfRawTitle: 'VISTA PREVIA ASCII .DXF ($INSUNITS = 4 MM)',
+    btnPanMove: 'MOVER',
+    optPolyline: 'POLYLINE cerrada (Rhino / VCarve / AutoCAD)',
+    optLine: 'LINE (Compatibilidad universal CNC)',
+    optOriginBL: 'Esquina inferior izquierda (0, 0)',
+    optOriginCenter: 'Centrado en (0, 0)',
+    wordSide: 'lado',
+    wordArc: 'arco',
+    wordPoint: 'punto',
+    wordArcs: 'arcos',
+    wordLines: 'líneas',
+    badgeScale1to1: 'ESCALA 1:1 MM',
+    badgeUnscaledPx: 'SIN CALIBRAR (PX)',
     kinds: {
       square: 'CUADRADO',
       rectangle: 'RECTÁNGULO',
@@ -194,6 +206,7 @@ const I18N = {
     calibHintSimple: 'Tap a side on the drawing and enter its size (fixed sides turn red):',
     calibClear: 'Clear scale',
     calibRefDefault: 'Tap a side on the drawing',
+    lblObjAngle: 'Object angle',
     btnApply: 'OK',
     dimShapes: 'pieces',
     advancedBarLabel: 'More settings (photo, sensitivity, CAD)',
@@ -236,6 +249,18 @@ const I18N = {
     dxfSummaryTitle: '02 // DXF ENTITY SUMMARY',
     btnCopyDxf: 'COPY DXF CODE',
     dxfRawTitle: 'ASCII .DXF PREVIEW ($INSUNITS = 4 MM)',
+    btnPanMove: 'MOVE',
+    optPolyline: 'Closed POLYLINE (Rhino / VCarve / AutoCAD)',
+    optLine: 'LINE (Universal CNC compatibility)',
+    optOriginBL: 'Bottom-left corner (0, 0)',
+    optOriginCenter: 'Centered at (0, 0)',
+    wordSide: 'side',
+    wordArc: 'arc',
+    wordPoint: 'point',
+    wordArcs: 'arcs',
+    wordLines: 'lines',
+    badgeScale1to1: '1:1 SCALE (MM)',
+    badgeUnscaledPx: 'UNSCALED (PX)',
     kinds: {
       square: 'SQUARE',
       rectangle: 'RECTANGLE',
@@ -260,6 +285,7 @@ const I18N = {
     toastPointAdded: 'Control point added',
     toastPointDeleted: 'Control point removed',
     toastMinPoints: 'A polygon needs at least 3 points',
+    toastAngleFixed: 'Angle locked',
     toastShared: 'File shared',
     toastShareFallback: '.DXF file saved',
     toastUndo: 'Undone'
@@ -315,6 +341,7 @@ const I18N = {
     calibHintSimple: 'Tik op een zijde en typ de maat (vaste zijden worden rood):',
     calibClear: 'Schaal wissen',
     calibRefDefault: 'Tik op een zijde in de tekening',
+    lblObjAngle: 'Objecthoek',
     btnApply: 'OK',
     dimShapes: 'vormen',
     advancedBarLabel: 'Meer opties (foto, gevoeligheid, CAD)',
@@ -357,6 +384,18 @@ const I18N = {
     dxfSummaryTitle: '02 // DXF OVERZICHT',
     btnCopyDxf: 'KOPIEER DXF CODE',
     dxfRawTitle: 'ASCII .DXF VOORBEELD ($INSUNITS = 4 MM)',
+    btnPanMove: 'SLEEP',
+    optPolyline: 'Gesloten POLYLINE (Rhino / VCarve / AutoCAD)',
+    optLine: 'LINE (Universele CNC-compatibiliteit)',
+    optOriginBL: 'Linkeronderhoek (0, 0)',
+    optOriginCenter: 'Gecentreerd op (0, 0)',
+    wordSide: 'zijde',
+    wordArc: 'boog',
+    wordPoint: 'punt',
+    wordArcs: 'bogen',
+    wordLines: 'lijnen',
+    badgeScale1to1: 'SCHAAL 1:1 MM',
+    badgeUnscaledPx: 'ONGESCHAALD (PX)',
     kinds: {
       square: 'VIERKANT',
       rectangle: 'RECHTHOEK',
@@ -381,6 +420,7 @@ const I18N = {
     toastPointAdded: 'Controlepunt toegevoegd',
     toastPointDeleted: 'Controlepunt verwijderd',
     toastMinPoints: 'Een polygoon heeft minimaal 3 punten nodig',
+    toastAngleFixed: 'Hoek vastgezet',
     toastShared: 'Bestand gedeeld',
     toastShareFallback: '.DXF bestand opgeslagen',
     toastUndo: 'Ongedaan gemaakt'
@@ -391,7 +431,7 @@ const I18N = {
 // 2. APPLICATION STATE
 // ============================================================================
 const state = {
-  lang: 'es',
+  lang: 'en',
   imageName: '',
   rawSourceCanvas: null,
   workingCanvas: null,
@@ -558,7 +598,7 @@ const els = {
 };
 
 function t(key) {
-  return (I18N[state.lang] && I18N[state.lang][key]) || I18N.es[key] || key;
+  return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || I18N.es[key] || key;
 }
 
 function kindLabel(kind) {
@@ -589,7 +629,7 @@ function applyI18n() {
 // ============================================================================
 // 4. PERSISTENT PRO / DEVELOPER SETTINGS (localStorage) & UNDO SNAPSHOTS
 // ============================================================================
-const SETTINGS_STORAGE_KEY = 'drawx_settings_v2';
+const SETTINGS_STORAGE_KEY = 'drawx_settings_v3';
 
 function savePersistedSettings() {
   try {
@@ -790,9 +830,9 @@ function loadSample(sampleId) {
   });
   const canvas = createSampleSketchCanvas(sampleId);
   const demoDefaults = {
-    squareHole: { name: 'boceto-cuadrado-agujero.png', mm: 600 },
-    polygons: { name: 'boceto-poligonos.png', mm: 450 },
-    lshape: { name: 'boceto-pieza-L-taladros.png', mm: 400 }
+    squareHole: { name: 'sample-square-hole.png', mm: 600 },
+    polygons: { name: 'sample-polygons.png', mm: 450 },
+    lshape: { name: 'sample-l-piece-holes.png', mm: 400 }
   };
   const cfg = demoDefaults[sampleId] || demoDefaults.squareHole;
   syncToolModeUI();
@@ -981,7 +1021,7 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p1: a,
       p2: b,
       pxLen: len,
-      label: `${shape.index} · ${sg.type === 'arc' ? 'arco' : 'lado'} ${i + 1}`
+      label: `${shape.index} · ${sg.type === 'arc' ? t('wordArc') : t('wordSide')} ${i + 1}`
     };
   } else {
     const pts = shape.pointsPx;
@@ -996,7 +1036,7 @@ function selectEdgeCalibrationForShape(shape, edgeIdx = 0, openPopover = true) {
       p1: a,
       p2: b,
       pxLen: len,
-      label: `${shape.index} · lado ${i + 1}`
+      label: `${shape.index} · ${t('wordSide')} ${i + 1}`
     };
   }
 
@@ -1437,7 +1477,7 @@ function showVertexAnglePopover(shape, vIdx) {
   const deg = computeVertexAngleDeg(shape.pointsPx, vIdx);
   els.quickMeasurePopover.hidden = true;
   pop.hidden = false;
-  els.vaTitle.textContent = `${shape.index} · punto ${vIdx + 1} (${deg.toFixed(0)}°)`;
+  els.vaTitle.textContent = `${shape.index} · ${t('wordPoint')} ${vIdx + 1} (${deg.toFixed(0)}°)`;
   els.vaInput.value = deg.toFixed(1).replace(/\.0$/, '');
   const popW = pop.offsetWidth || 265;
   const popH = pop.offsetHeight || 130;
@@ -1948,7 +1988,7 @@ function renderRightDxfViewport() {
   const u = state.calibrated ? 'mm' : 'px';
   if (model.shapesMm.length > 0) {
     els.headerDxfTitle.textContent = `DXF: ${model.boundsMm.width.toFixed(1)} × ${model.boundsMm.height.toFixed(1)} ${u}`;
-    els.dxfOverlayBadge.textContent = state.calibrated ? 'ESCALA 1:1 MM' : 'SIN CALIBRAR (PX)';
+    els.dxfOverlayBadge.textContent = state.calibrated ? t('badgeScale1to1') : t('badgeUnscaledPx');
     els.dxfOverlayDims.textContent = `${model.shapesMm.length} ${t('dimShapes')} · ${model.boundsMm.width.toFixed(0)} × ${model.boundsMm.height.toFixed(0)} ${u}`;
   } else {
     els.headerDxfTitle.textContent = '02 / DXF (1:1 mm)';
@@ -1967,7 +2007,7 @@ function renderRightDxfViewport() {
     } else if (selMm.segmentsMm && selMm.segmentsMm.length > 0) {
       const nArcs = selMm.segmentsMm.filter((sg) => sg.type === 'arc').length;
       const nLines = selMm.segmentsMm.length - nArcs;
-      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${nArcs} arcos · ${nLines} líneas`;
+      dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${nArcs} ${t('wordArcs')} · ${nLines} ${t('wordLines')}`;
     } else {
       dimDesc = `${selMm.widthMm.toFixed(0)} × ${selMm.heightMm.toFixed(0)} ${u} · ${selMm.pointsMm.length} pts`;
     }
@@ -1984,8 +2024,8 @@ function renderSidebarState() {
   const u = state.calibrated ? 'mm' : 'px';
 
   els.headerImageTitle.textContent = state.workingCanvas
-    ? `01 / Foto — ${state.imageName}`
-    : '01 / Foto';
+    ? `01 / ${t('step1')} — ${state.imageName}`
+    : `01 / ${t('step1')}`;
 
   els.scaleStatusPill.textContent = state.calibrated ? t('scaleCalibrated') : t('scaleUncalibrated');
   els.scaleStatusPill.classList.toggle('calibrated', state.calibrated);
@@ -2178,10 +2218,10 @@ function openDxfInspectorModal() {
   const extCount = pkg.model.shapesMm.filter((s) => !s.isHole).length;
   const holeCount = pkg.model.shapesMm.filter((s) => s.isHole).length;
   els.dxfSummaryCards.innerHTML = `
-    <div class="factory-mat-pill"><span>DIMENSIONES TOTALES</span><strong>${pkg.model.boundsMm.width.toFixed(1)} × ${pkg.model.boundsMm.height.toFixed(1)} mm</strong></div>
-    <div class="factory-mat-pill"><span>ENTIDADES CAD</span><strong>${pkg.entityCount} (${state.dxfEntityType})</strong></div>
-    <div class="factory-mat-pill"><span>CAPA 01 EXTERIOR</span><strong>${extCount} contornos</strong></div>
-    <div class="factory-mat-pill"><span>CAPA 02 INTERIOR</span><strong>${holeCount} agujeros</strong></div>
+    <div class="factory-mat-pill"><span>OVERALL DIMENSIONS</span><strong>${pkg.model.boundsMm.width.toFixed(1)} × ${pkg.model.boundsMm.height.toFixed(1)} mm</strong></div>
+    <div class="factory-mat-pill"><span>CAD ENTITIES</span><strong>${pkg.entityCount} (${state.dxfEntityType})</strong></div>
+    <div class="factory-mat-pill"><span>LAYER 01 EXTERIOR</span><strong>${extCount} contours</strong></div>
+    <div class="factory-mat-pill"><span>LAYER 02 INTERIOR</span><strong>${holeCount} holes</strong></div>
   `;
   els.dxfModal.hidden = false;
 }
@@ -2221,10 +2261,10 @@ function openPlanPdfModal() {
 
   els.planSheet.innerHTML = `
     <div class="shop-title-block">
-      <div class="shop-tb-cell"><span>PROYECTO / ARCHIVO</span><strong>DRAW-X — ${state.imageName || 'DIBUJO'}</strong></div>
-      <div class="shop-tb-cell"><span>DIMENSIONES TOTALES</span><strong>${model.boundsMm.width.toFixed(1)} × ${model.boundsMm.height.toFixed(1)} ${u}</strong></div>
-      <div class="shop-tb-cell"><span>ESCALA DXF</span><strong>${state.calibrated ? '1:1 MILÍMETROS' : 'SIN CALIBRAR'}</strong></div>
-      <div class="shop-tb-cell"><span>FECHA / PIEZAS</span><strong>${today} · ${model.shapesMm.length} uds</strong></div>
+      <div class="shop-tb-cell"><span>PROJECT / FILE</span><strong>DRAW-X — ${state.imageName || 'DRAWING'}</strong></div>
+      <div class="shop-tb-cell"><span>OVERALL DIMENSIONS</span><strong>${model.boundsMm.width.toFixed(1)} × ${model.boundsMm.height.toFixed(1)} ${u}</strong></div>
+      <div class="shop-tb-cell"><span>DXF SCALE</span><strong>${state.calibrated ? '1:1 MILLIMETERS' : 'UNSCALED'}</strong></div>
+      <div class="shop-tb-cell"><span>DATE / PIECES</span><strong>${today} · ${model.shapesMm.length} pcs</strong></div>
     </div>
     <div style="border:1.5px solid #141414;background:#FAF8F3;height:430px;padding:10px;">
       <svg viewBox="${svgRes.viewBox}" style="width:100%;height:100%;" preserveAspectRatio="xMidYMid meet">${svgRes.innerHtml}</svg>
@@ -2233,14 +2273,14 @@ function openPlanPdfModal() {
       <thead>
         <tr>
           <th>ID</th>
-          <th>FORMA RECONOCIDA</th>
-          <th>CAPA CNC / DXF</th>
-          <th>DIMENSIONES (${u.toUpperCase()})</th>
-          <th>PERÍMETRO</th>
-          <th>ÁREA</th>
+          <th>DETECTED SHAPE</th>
+          <th>CNC / DXF LAYER</th>
+          <th>DIMENSIONS (${u.toUpperCase()})</th>
+          <th>PERIMETER</th>
+          <th>AREA</th>
         </tr>
       </thead>
-      <tbody>${rowsHtml || '<tr><td colspan="6">Sin formas detectadas</td></tr>'}</tbody>
+      <tbody>${rowsHtml || '<tr><td colspan="6">No shapes detected</td></tr>'}</tbody>
     </table>
   `;
   els.planModal.hidden = false;

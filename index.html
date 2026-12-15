@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
   <!-- MINIMAL SWISS TOPBAR -->
@@ -49,8 +49,8 @@
 
     <div class="header-actions">
       <div class="lang-switch" id="langSwitch" aria-label="Language">
-        <button type="button" class="lang-btn active" data-lang="es">ES</button>
-        <button type="button" class="lang-btn" data-lang="en">EN</button>
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="es">ES</button>
         <button type="button" class="lang-btn" data-lang="nl">NL</button>
       </div>
       <button type="button" class="btn-secondary desktop-only-btn" id="btnToggleAdvanced">
@@ -76,8 +76,8 @@
         <strong data-i18n="mobSettingsTitle">AJUSTES</strong>
         <div style="display:flex;align-items:center;gap:8px;">
           <div class="lang-switch mob-lang-switch" aria-label="Language">
-            <button type="button" class="lang-btn active" data-lang="es">ES</button>
-            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn active" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="es">ES</button>
             <button type="button" class="lang-btn" data-lang="nl">NL</button>
           </div>
           <button type="button" class="mob-sheet-close" id="btnCloseMobSheet" aria-label="Cerrar ajustes">✕</button>
@@ -391,8 +391,8 @@
             </div>
           </div>
 
-          <div class="zoom-toolbar-2d" aria-label="Zoom Foto">
-            <button type="button" class="zoom-btn" id="btnImgPanMode" title="Mover (o mantén Espacio / clic derecho)">MOVER</button>
+          <div class="zoom-toolbar-2d" aria-label="Photo Zoom">
+            <button type="button" class="zoom-btn" id="btnImgPanMode" data-i18n="btnPanMove" title="Pan (or Space + drag / right-click)">MOVE</button>
             <button type="button" class="zoom-btn" id="btnImgZoomOut">−</button>
             <span class="zoom-badge" id="imgZoomBadge">100%</span>
             <button type="button" class="zoom-btn" id="btnImgZoomIn">+</button>
@@ -440,8 +440,8 @@
             </div>
           </div>
 
-          <div class="zoom-toolbar-2d" aria-label="Zoom DXF">
-            <button type="button" class="zoom-btn" id="btnDxfPanMode" title="Mover (o clic derecho / Espacio)">MOVER</button>
+          <div class="zoom-toolbar-2d" aria-label="DXF Zoom">
+            <button type="button" class="zoom-btn" id="btnDxfPanMode" data-i18n="btnPanMove" title="Pan (or Space + drag / right-click)">MOVE</button>
             <button type="button" class="zoom-btn" id="btnDxfZoomOut">−</button>
             <span class="zoom-badge" id="dxfZoomBadge">100%</span>
             <button type="button" class="zoom-btn" id="btnDxfZoomIn">+</button>
@@ -541,15 +541,15 @@
               <div class="factory-field">
                 <label for="selectDxfEntityType" data-i18n="lblEntityType">Entidad CAD</label>
                 <select id="selectDxfEntityType" class="styled-select">
-                  <option value="POLYLINE" selected>POLYLINE cerrada (Rhino / VCarve / AutoCAD)</option>
-                  <option value="LINE">LINE (Compatibilidad universal CNC)</option>
+                  <option value="POLYLINE" data-i18n="optPolyline" selected>Closed POLYLINE (Rhino / VCarve / AutoCAD)</option>
+                  <option value="LINE" data-i18n="optLine">LINE (Universal CNC compatibility)</option>
                 </select>
               </div>
               <div class="factory-field">
-                <label for="selectDxfOrigin" data-i18n="lblOriginMode">Origen (0, 0)</label>
+                <label for="selectDxfOrigin" data-i18n="lblOriginMode">Origin (0, 0)</label>
                 <select id="selectDxfOrigin" class="styled-select">
-                  <option value="bottomLeft" selected>Esquina inferior izquierda (0,0)</option>
-                  <option value="center">Centrado en (0,0)</option>
+                  <option value="bottomLeft" data-i18n="optOriginBL" selected>Bottom-left corner (0, 0)</option>
+                  <option value="center" data-i18n="optOriginCenter">Centered at (0, 0)</option>
                 </select>
               </div>
               <div class="factory-field full">
@@ -653,6 +653,6 @@
   <!-- TOAST -->
   <div id="toastBanner" class="toast-banner" hidden></div>
 
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>
